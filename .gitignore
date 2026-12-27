@@ -1,0 +1,17 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Machine-local files
+.DS_Store
+.claude/settings.local.json
+.claude/settings.local.json.*
+.claude/worktrees/
+
+# Build output and caches: uncomment or add lines for tools in this repo.
+# __pycache__/
+# __marimo__/
+# .venv/
+# node_modules/
+# dist/
