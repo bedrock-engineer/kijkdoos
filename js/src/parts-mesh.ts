@@ -8,7 +8,8 @@ const WIDTH = 4096;
 
 /**
  * For the vertex shader of whatever draws a `PartsMesh`. The corners of its shapes are in a
- * texture, and every instance is a block of them. What is left of the last block of a shape is empty triangles.
+ * texture, and every instance is a block of them. Where a shape ends before its last block does,
+ * the triangles are empty.
  */
 export const CORNERS = /* glsl */ `
   attribute ivec3 block; // the first corner, how many come after it, and the element's number
