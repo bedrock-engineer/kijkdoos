@@ -3,7 +3,7 @@ import pyproj
 import pytest
 from bimpolars import engineering_crs, georeferenced_bim_crs
 
-from kijkdoos._place import Array, place, units
+from kijkdoos._place import Array, _grids, place, units
 
 BOX = np.array([[0.0, 0, -5], [40, 0, 0], [40, 20, 70], [0, 20, 0]])
 
@@ -33,7 +33,7 @@ def test_a_model_in_a_projected_crs_stands_on_its_lowest_point() -> None:
     assert np.abs(placed(matrix, box)[:, :2]).max() < 25
 
 
-@pytest.mark.parametrize("crs", ["EPSG:7415", "EPSG:25832+7837", "EPSG:2263+6360"])
+@pytest.mark.parametrize("crs", ["EPSG:7415", "EPSG:25832+7837", "EPSG:6539+6360"])
 def test_one_matrix_places_a_square_kilometre(crs: str) -> None:
     start = {"EPSG:7415": (30_000, 380_000), "EPSG:25832+7837": (690_000, 5_335_000)}
     x, y = start.get(crs, (300_000, 65_000))
@@ -42,9 +42,12 @@ def test_one_matrix_places_a_square_kilometre(crs: str) -> None:
     matrix, where = place(points, metres)
     assert where is not None
     horizontal = metres.sub_crs_list[0]
-    lon_lat = pyproj.Transformer.from_crs(horizontal, "OGC:CRS84", always_xy=True)
     local = pyproj.Transformer.from_crs("OGC:CRS84", where.proj4, always_xy=True)
-    exact = np.column_stack(local.transform(*lon_lat.transform(*(points / units(metres)).T[:2])))
+    with _grids():  # as place does, because the grids move everything a little
+        lon_lat = pyproj.Transformer.from_crs(horizontal, "OGC:CRS84", always_xy=True)
+        exact = np.column_stack(
+            local.transform(*lon_lat.transform(*(points / units(metres)).T[:2]))
+        )
     assert np.abs(placed(matrix, points)[:, :2] - exact).max() < 0.005
 
 
