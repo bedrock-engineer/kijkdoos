@@ -1,7 +1,6 @@
 {
   "name": "@bedrock-engineer/kijkdoos",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "A good-looking 3D viewer for georeferenced geometry and its properties, on a map with terrain and 3D Tiles",
   "keywords": [
     "3d-tiles",
@@ -13,6 +12,7 @@
     "threejs",
     "viewer"
   ],
+  "homepage": "https://bedrock-engineer.github.io/kijkdoos/",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -30,6 +30,9 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "dev": "vite example",
     "build": "vite build && tsc -p tsconfig.build.json",
@@ -39,11 +42,13 @@
     "test": "vitest run",
     "lint": "oxlint",
     "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "oxfmt --check",
+    "prepack": "pnpm build"
   },
   "dependencies": {
     "@giro3d/giro3d": "3.1.0",
     "@pmndrs/assets": "1.7.0",
+    "@types/three": "~0.186.0",
     "ol": "~10.10.0",
     "proj4": "~2.19.0",
     "three": "~0.186.0"
@@ -51,7 +56,6 @@
   "devDependencies": {
     "@anywidget/types": "^0.4.0",
     "@types/geojson": "^7946.0.16",
-    "@types/three": "~0.186.0",
     "maplibre-gl": "~6.23.1",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",

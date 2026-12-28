@@ -6,6 +6,7 @@ export default defineConfig({
   build: {
     outDir: "../python/src/kijkdoos/static",
     emptyOutDir: true,
+    license: { fileName: "widget-licenses.md" }, // the file has to go along with the widget
     lib: { entry: "src/widget.ts", formats: ["es"], fileName: () => "widget.js" },
     rollupOptions: { output: { codeSplitting: false } },
   },

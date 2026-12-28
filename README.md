@@ -46,7 +46,12 @@ A glb has no CRS and no ids of its own. Its x, y and z are metres to the east, u
 
 ## Installation
 
-It isn't on npm or PyPI yet. To try it with the building Sixty5, you need [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/). The notebook:
+```sh
+npm install @bedrock-engineer/kijkdoos
+pip install kijkdoos
+```
+
+To try it with the building Sixty5, you need [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/). The notebook:
 
 ```sh
 cd js

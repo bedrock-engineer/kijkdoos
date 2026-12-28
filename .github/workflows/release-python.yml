@@ -1,0 +1,72 @@
+name: Release Python
+
+# A tag py-<version> publishes that version of the package `kijkdoos` to PyPI. Run it by hand for
+# a dry run: that builds and checks the package, and publishes nothing.
+on:
+  push:
+    tags: ["py-*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: js/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Check that the tag matches the version
+        if: github.event_name == 'push'
+        run: test "$GITHUB_REF_NAME" = "py-$(uv version --short)"
+        working-directory: python
+
+      - name: Build the widget
+        run: pnpm install --frozen-lockfile && pnpm build:widget
+        working-directory: js
+      - run: uv build --out-dir ../dist
+        working-directory: python
+      - name: Import the built wheel, which fails without the widget
+        run: uv run --isolated --no-project --with dist/*.whl python -c "import kijkdoos"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+
+  # PyPI trusts this workflow in the environment pypi, so there is no token
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/kijkdoos/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
