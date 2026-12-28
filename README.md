@@ -51,21 +51,12 @@ npm install @bedrock-engineer/kijkdoos
 pip install kijkdoos
 ```
 
-To try it with the building Sixty5, you need [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/). The notebook:
+To try it with the building Sixty5, you need [just](https://just.systems), [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/):
 
 ```sh
-cd js
-pnpm install
-pnpm build:widget
-cd ../python
-uv run marimo edit examples/sixty5.py
-```
-
-The web page, in `js` after `pnpm build:widget`:
-
-```sh
-uv run example/sixty5.py
-pnpm dev
+just setup
+just dev       # the web page
+just notebook  # the marimo notebook
 ```
 
 ## Inspiration
