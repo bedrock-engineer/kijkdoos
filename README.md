@@ -2,7 +2,9 @@
 
 A good-looking 3D viewer for georeferenced geometry and its properties, on a map with terrain and 3D Tiles, for web pages and Python notebooks. A _kijkdoos_ is the Dutch shoebox with a small scene inside that you look into.
 
-![The structure of Sixty5 in Eindhoven among the buildings of the 3D BAG](docs/images/sixty5.png)
+[![The structure of Sixty5 in Eindhoven among the buildings of the 3D BAG, beside a map with the footprint of the selected floor](docs/images/sixty5.webp)](https://bedrock-engineer.github.io/kijkdoos/)
+
+[Try it in your browser](https://bedrock-engineer.github.io/kijkdoos/)
 
 ## Highlights
 

@@ -33,6 +33,7 @@
   "scripts": {
     "dev": "vite example",
     "build": "vite build && tsc -p tsconfig.build.json",
+    "build:example": "vite build example --base ./",
     "typecheck": "tsc",
     "test": "vitest run",
     "lint": "oxlint",
