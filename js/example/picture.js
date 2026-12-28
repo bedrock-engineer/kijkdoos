@@ -34,8 +34,8 @@ await page.waitForFunction(() => window.viewer);
 await showLook(false); // loading goes much faster without the lines
 await finished();
 console.log("Selecting a floor");
-await page.mouse.click(545, 332); // the terrace of the tenth floor
-await page.locator("#properties").waitFor();
+await page.mouse.click(590, 324); // the terrace of the tenth floor
+await page.locator("#properties", { hasText: "IfcSlab" }).waitFor({ timeout: 60_000 });
 await showLook(true);
 await finished();
 await page.mouse.move(0, 0);
