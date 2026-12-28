@@ -1,6 +1,6 @@
 [project]
 name = "kijkdoos"
-version = "0.1.0"
+version = "0.1.1"
 description = "A good-looking 3D viewer for georeferenced BIM in Python notebooks, on a map with terrain and 3D Tiles"
 readme = "README.md"
 license = "Apache-2.0"
