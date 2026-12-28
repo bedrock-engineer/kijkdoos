@@ -33,6 +33,7 @@ jobs:
           cache-dependency-path: js/pnpm-lock.yaml
       - uses: astral-sh/setup-uv@v6
       - run: pnpm install --frozen-lockfile
+      - run: pnpm build:widget # the script imports the Python package, which needs it
       - run: uv run example/sixty5.py
       - run: pnpm build:example
       - uses: actions/upload-pages-artifact@v3

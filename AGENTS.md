@@ -34,3 +34,4 @@ uv run pytest
 ## Docs
 
 - [The look and Giro3D](docs/agents/look.md): read it before you change the light, the lines, the shading, or how the map is drawn.
+- [Releases](docs/agents/release.md): read it before you change a version, the packaging or the release workflows.

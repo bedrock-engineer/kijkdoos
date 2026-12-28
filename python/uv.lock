@@ -109,7 +109,7 @@ wheels = [
 [[package]]
 name = "bimpolars"
 version = "0.1.0"
-source = { git = "https://github.com/bedrock-engineer/bimpolars?rev=4ee8ce3eec6fa65e3fd2a3b7bf9221bbe0dacfcd#4ee8ce3eec6fa65e3fd2a3b7bf9221bbe0dacfcd" }
+source = { git = "https://github.com/bedrock-engineer/bimpolars?rev=f3f5ec6c80a1aec894764a92e324cf38e5d3e0f7#f3f5ec6c80a1aec894764a92e324cf38e5d3e0f7" }
 dependencies = [
     { name = "geopolars" },
     { name = "numpy" },
@@ -446,7 +446,7 @@ wheels = [
 
 [[package]]
 name = "kijkdoos"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "anywidget" },
@@ -478,7 +478,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "bimpolars", extras = ["ifc"], git = "https://github.com/bedrock-engineer/bimpolars?rev=4ee8ce3eec6fa65e3fd2a3b7bf9221bbe0dacfcd" },
+    { name = "bimpolars", extras = ["ifc"], git = "https://github.com/bedrock-engineer/bimpolars?rev=f3f5ec6c80a1aec894764a92e324cf38e5d3e0f7" },
     { name = "marimo", specifier = ">=0.25" },
     { name = "mypy", specifier = ">=1.14" },
     { name = "pytest", specifier = ">=8.3" },

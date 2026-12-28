@@ -1,0 +1,81 @@
+name: Release JavaScript
+
+# A tag js-<version> publishes that version of the package `@bedrock-engineer/kijkdoos` to npm. Run
+# it by hand for a dry run: that builds and checks the package, and publishes nothing.
+on:
+  push:
+    tags: ["js-*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: js/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check that the tag matches the version
+        if: github.event_name == 'push'
+        run: test "$GITHUB_REF_NAME" = "js-$(node -p "require('./package.json').version")"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm pack --pack-destination ../dist
+      - name: Install the packed package and bundle a page with it
+        run: |
+          page=$(mktemp -d)
+          cd "$page"
+          npm init -y > /dev/null
+          npm install "$GITHUB_WORKSPACE"/dist/*.tgz vite
+          echo 'import { Viewer } from "@bedrock-engineer/kijkdoos"; console.log(Viewer);' > main.js
+          echo '<script type="module" src="./main.js"></script>' > index.html
+          npx vite build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*.tgz
+
+  # npm trusts this workflow in the environment npm, so there is no token
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@bedrock-engineer/kijkdoos
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish, unless it is there already, as the first version is
+        run: |
+          package="@bedrock-engineer/kijkdoos@${GITHUB_REF_NAME#js-}"
+          [ -n "$(npm view "$package" version 2> /dev/null)" ] || npm publish ./dist/*.tgz
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

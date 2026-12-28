@@ -1,8 +1,10 @@
 [project]
 name = "kijkdoos"
-version = "0.0.0"
+version = "0.1.0"
 description = "A good-looking 3D viewer for georeferenced BIM in Python notebooks, on a map with terrain and 3D Tiles"
+readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Bedrock.engineer" }]
 keywords = ["3d-tiles", "anywidget", "bim", "geobim", "gis", "marimo", "terrain", "viewer"]
 requires-python = ">=3.12"
@@ -16,20 +18,24 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://bedrock-engineer.github.io/kijkdoos/"
 Repository = "https://github.com/bedrock-engineer/kijkdoos"
 
 [dependency-groups]
 dev = ["bimpolars[ifc]", "marimo>=0.25", "mypy>=1.14", "pytest>=8.3", "ruff>=0.9"]
 
 [tool.uv.sources]
-bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "4ee8ce3eec6fa65e3fd2a3b7bf9221bbe0dacfcd" }
+bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "f3f5ec6c80a1aec894764a92e324cf38e5d3e0f7" }
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build]
-artifacts = ["src/kijkdoos/static/widget.js"] # built, so not in git
+artifacts = ["src/kijkdoos/static/*"] # built, so not in git
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src"]
 
 [tool.mypy]
 strict = true

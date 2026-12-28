@@ -1,0 +1,9 @@
+kijkdoos
+Copyright 2026 Bedrock.engineer
+
+Two shaders in the widget, for the lines and the soft shading, are from Speckle's viewer
+(https://github.com/specklesystems/speckle-server/tree/main/packages/viewer),
+licensed under the Apache License 2.0.
+
+The other software in the widget, with its licenses, is in
+kijkdoos/static/widget-licenses.md.
