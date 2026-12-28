@@ -84,6 +84,6 @@ picture:
     [ -n "${PICTURE_BROWSER:-}" ] || pnpm exec playwright-core install chromium
     pnpm picture
 
-# Check and publish the version that is on main: `just release py` or `just release js`
-release package:
-    @sh scripts/release.sh {{ quote(package) }}
+# Bump, check and publish `py` or `js` from main: `just release py patch`, or minor, major or 0.2.0
+release package bump:
+    @sh scripts/release.sh {{ quote(package) }} {{ quote(bump) }}
