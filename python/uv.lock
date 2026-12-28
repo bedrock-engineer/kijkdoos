@@ -109,13 +109,17 @@ wheels = [
 [[package]]
 name = "bimpolars"
 version = "0.1.0"
-source = { git = "https://github.com/bedrock-engineer/bimpolars?rev=f3f5ec6c80a1aec894764a92e324cf38e5d3e0f7#f3f5ec6c80a1aec894764a92e324cf38e5d3e0f7" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "geopolars" },
     { name = "numpy" },
     { name = "polars" },
     { name = "pyproj" },
     { name = "shapely" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b3/f2/98bd1196c4e8835befccfd58ff2b6e0b7a24cac5623932a4531b4ae5d22c/bimpolars-0.1.0.tar.gz", hash = "sha256:6b7cd4519b5d61c85136d1429a58d13c00dcccc822dfbba4eafb3c9f56c7967a", size = 164614, upload-time = "2026-12-28T07:15:03.504Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a4/67/62e424baeb99fe17544f4d0c619860f39c431921296dee0b46f4ab326dbc/bimpolars-0.1.0-py3-none-any.whl", hash = "sha256:f92e11f315d6751247606d880b712b3094cfda88e379f4c83ec2255c38ff0bdf", size = 104387, upload-time = "2026-12-28T07:15:02.326Z" },
 ]
 
 [package.optional-dependencies]
@@ -478,7 +482,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "bimpolars", extras = ["ifc"], git = "https://github.com/bedrock-engineer/bimpolars?rev=f3f5ec6c80a1aec894764a92e324cf38e5d3e0f7" },
+    { name = "bimpolars", extras = ["ifc"], specifier = ">=0.1" },
     { name = "marimo", specifier = ">=0.25" },
     { name = "mypy", specifier = ">=1.14" },
     { name = "pytest", specifier = ">=8.3" },
