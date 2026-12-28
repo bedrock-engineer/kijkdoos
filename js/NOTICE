@@ -1,0 +1,6 @@
+kijkdoos
+Copyright 2026 Bedrock.engineer
+
+src/look/speckle-ao.ts and src/look/speckle-edges.ts are from Speckle's viewer
+(https://github.com/specklesystems/speckle-server/tree/main/packages/viewer),
+licensed under the Apache License 2.0.

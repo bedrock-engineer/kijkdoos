@@ -1,0 +1,513 @@
+import Coordinates from "@giro3d/giro3d/core/geographic/Coordinates.js";
+import CoordinateSystem from "@giro3d/giro3d/core/geographic/CoordinateSystem.js";
+import Extent from "@giro3d/giro3d/core/geographic/Extent.js";
+import Instance from "@giro3d/giro3d/core/Instance.js";
+import ColorLayer from "@giro3d/giro3d/core/layer/ColorLayer.js";
+import ElevationLayer from "@giro3d/giro3d/core/layer/ElevationLayer.js";
+import GiroMap from "@giro3d/giro3d/entities/Map.js";
+import { MapLightingMode } from "@giro3d/giro3d/entities/MapLightingOptions.js";
+import Tiles3D from "@giro3d/giro3d/entities/Tiles3D.js";
+import type ImageFormat from "@giro3d/giro3d/formats/ImageFormat.js";
+import TiledImageSource from "@giro3d/giro3d/sources/TiledImageSource.js";
+import XYZ from "ol/source/XYZ.js";
+import * as THREE from "three";
+import { MapControls } from "three/examples/jsm/controls/MapControls.js";
+import { ecefToCrs, toLonLat, type Crs, type Point } from "./crs";
+import { PHOTO_INTENSITY, photoLight, withoutAmbientLight } from "./look/light";
+import { Look } from "./look/look";
+import { Model, type ModelData } from "./model";
+import { grow, isInside, isMostlyInside, type Polygon } from "./polygon";
+import type { MapSource, TerrainSource, TilesSource } from "./sources";
+import { Terrarium } from "./terrarium";
+import { bagPanden, tilesInBox, type LonLatBox } from "./tileset";
+
+export interface ViewerOptions {
+  /** The coordinate system everything is drawn in. */
+  crs: Crs;
+  /** The middle of the area, with the height of the ground there. */
+  center: Point;
+  /** What to add to the CRS's heights to get heights above the ellipsoid, for 3D Tiles. */
+  geoidHeight: number;
+  /** The width and depth of the area in metres. */
+  size?: number;
+}
+
+export type ViewName = "building" | "below" | "area";
+
+export interface ViewerEvents {
+  /** A click on an element, or `undefined` for a click beside them. */
+  select: string | undefined;
+  /** The credit lines of what is on screen, which its sources ask you to show. */
+  credits: string[];
+}
+
+// From the middle of the models, in times their radius
+const VIEWS: Record<ViewName, { offset: Point; above: number }> = {
+  building: { offset: [-2.2, -2.5, 1.35], above: 0.45 },
+  below: { offset: [-1.35, -1.8, -0.6], above: 0.15 },
+  area: { offset: [6, -7.6, 6], above: 0 },
+};
+
+/** Shows georeferenced models and their surroundings in an HTML element. */
+export class Viewer {
+  readonly instance: Instance;
+  readonly models: Model[] = [];
+
+  #options: Required<ViewerOptions>;
+  #extent: Extent;
+  #map: GiroMap;
+  #mapLayer?: ColorLayer;
+  #terrain?: ElevationLayer;
+  #tiles = new Map<TilesSource, Tiles3D>();
+  #credits = new Map<string, string>();
+  #controls: MapControls;
+  #look: Look;
+  #sun = new THREE.DirectionalLight(0xffffff, 1.25);
+  #bounds = new THREE.Box3();
+  #groundOpacity = 1;
+  #listeners: { [E in keyof ViewerEvents]: Set<(event: ViewerEvents[E]) => void> } = {
+    select: new Set(),
+    credits: new Set(),
+  };
+
+  static async create(element: HTMLDivElement, options: ViewerOptions): Promise<Viewer> {
+    const viewer = new Viewer(element, { size: 8000, ...options });
+    await viewer.#setUp();
+    return viewer;
+  }
+
+  private constructor(element: HTMLDivElement, options: Required<ViewerOptions>) {
+    this.#options = options;
+    const { crs, center, size } = options;
+    // The look's colors are Speckle's, which are mixed without color management
+    THREE.ColorManagement.enabled = false;
+    const system = CoordinateSystem.register(crs.code, crs.proj4);
+    this.#extent = Extent.fromCenterAndSize(system, { x: center[0], y: center[1] }, size, size);
+    this.instance = new Instance({
+      target: element,
+      crs: system,
+      backgroundColor: 0xe6eef5,
+      renderer: {
+        antialias: true,
+        preserveDrawingBuffer: true,
+        powerPreference: "high-performance",
+      },
+    });
+    const { renderer, view, domElement } = this.instance;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // Bright, with weak light: Giro3D's map skips the tone mapping, so it needs the weak light
+    renderer.toneMappingExposure = 2;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.VSMShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+
+    this.#map = new GiroMap({
+      extent: this.#extent,
+      side: THREE.DoubleSide,
+      backgroundColor: "#eeece6",
+      receiveShadow: true,
+      lighting: { enabled: true, mode: MapLightingMode.LightBased },
+    });
+    this.#controls = new MapControls(this.camera, domElement);
+    this.#controls.enableDamping = true;
+    this.#controls.dampingFactor = 0.2;
+    this.#controls.zoomToCursor = true;
+    this.#controls.minDistance = 2;
+    this.#controls.maxDistance = size / 3;
+    view.minNearPlane = 0.5;
+    view.setControls(this.#controls);
+    this.camera.fov = 45;
+    this.camera.updateProjectionMatrix();
+    this.#look = new Look({
+      renderer,
+      scene: this.instance.scene,
+      camera: this.camera,
+      ground: this.#map.object3d,
+      draw: () => this.instance.engine.render(this.instance.scene, this.camera),
+      seesUnderground: () => this.#isUnderground(),
+    });
+  }
+
+  get camera(): THREE.PerspectiveCamera {
+    return this.instance.view.camera as THREE.PerspectiveCamera;
+  }
+
+  /** Whether everything is loaded and the finished picture is on screen. */
+  get settled(): boolean {
+    return !this.instance.loading && this.#look.settled;
+  }
+
+  /** Whether the lines and the soft shading are drawn. */
+  get look(): boolean {
+    return this.#look.enabled;
+  }
+
+  set look(enabled: boolean) {
+    this.#look.enabled = enabled;
+    this.instance.notifyChange();
+  }
+
+  /** How solid the ground is, from 0 to 1. From below it is never more than 0.5. */
+  set groundOpacity(opacity: number) {
+    this.#groundOpacity = opacity;
+    this.instance.notifyChange(this.#map);
+  }
+
+  on<E extends keyof ViewerEvents>(
+    event: E,
+    listener: (event: ViewerEvents[E]) => void,
+  ): () => void {
+    this.#listeners[event].add(listener);
+    return () => this.#listeners[event].delete(listener);
+  }
+
+  addModel(data: ModelData): Model {
+    const model = new Model(data);
+    this.models.push(model);
+    void this.instance.add(model.mesh);
+    this.#bounds.union(model.bounds);
+    this.#aimSun();
+    this.#redraw(true);
+    return model;
+  }
+
+  /** Marks the elements with these ids in every model. */
+  select(ids: Iterable<string>): void {
+    const selected = [...ids];
+    this.models.forEach((model) => model.select(selected));
+    this.#redraw();
+  }
+
+  /** Colors the elements of every model; see `Model.colorBy`. */
+  colorBy(color?: Parameters<Model["colorBy"]>[0]): void {
+    this.models.forEach((model) => model.colorBy(color));
+    this.#redraw();
+  }
+
+  view(name: ViewName): void {
+    const { offset, above } = VIEWS[name];
+    const { middle, radius } = this.#frame();
+    this.camera.position
+      .set(...offset)
+      .multiplyScalar(radius)
+      .add(middle);
+    this.#controls.target.copy(middle).setZ(middle.z + above * radius);
+    this.#controls.update();
+    this.camera.updateMatrixWorld(true);
+    this.instance.notifyChange(this.camera);
+  }
+
+  async setMap(source: MapSource | undefined): Promise<void> {
+    if (this.#mapLayer) {
+      this.#map.removeLayer(this.#mapLayer, { disposeLayer: true });
+      this.#mapLayer = undefined;
+    }
+    this.#credit("map", source?.attribution);
+    if (source) {
+      this.#mapLayer = new ColorLayer({
+        extent: this.#extent,
+        source: this.#imageSource(source.url, 256, source.maxZoom),
+      });
+      await this.#map.addLayer(this.#mapLayer);
+    }
+    this.instance.notifyChange(this.#map);
+  }
+
+  /** Without terrain the ground is flat, at the height of the center. */
+  async setTerrain(source: TerrainSource | undefined): Promise<void> {
+    if (this.#terrain) {
+      this.#map.removeLayer(this.#terrain, { disposeLayer: true });
+      this.#terrain = undefined;
+    }
+    this.#credit("terrain", undefined);
+    try {
+      if (source) {
+        const zoom = await this.#finestZoom(source);
+        this.#terrain = new ElevationLayer({
+          extent: this.#extent,
+          source: this.#imageSource(source.url, source.tileSize, zoom, new Terrarium()),
+        });
+        await this.#map.addLayer(this.#terrain);
+        this.#credit("terrain", source.attribution);
+      }
+    } finally {
+      this.#levelMap();
+    }
+  }
+
+  /**
+   * Adds 3D Tiles that load as the camera comes near.
+   *
+   * @param hideWithin Leaves out the buildings that stand mostly in this outline, in the CRS.
+   */
+  async addTiles(source: TilesSource, hideWithin?: Polygon): Promise<void> {
+    const { crs, center, geoidHeight, size } = this.#options;
+    const [tileset, hidden] = await Promise.all([
+      tilesInBox(source.url, this.#lonLatBox(size / 2)),
+      hideWithin ? this.#footprintsIn(hideWithin) : [],
+    ]);
+    const toCrs = ecefToCrs(crs, center, geoidHeight);
+    const material = withoutAmbientLight(
+      new THREE.MeshStandardMaterial({
+        color: 0xd8d6d1,
+        roughness: 0.8,
+        side: THREE.DoubleSide,
+        flatShading: true,
+      }),
+    );
+    const url = URL.createObjectURL(new Blob([JSON.stringify(tileset)]));
+    const entity = new Tiles3D({ url, errorTarget: 16 });
+    entity.object3d.matrixAutoUpdate = false;
+    entity.object3d.matrix.copy(toCrs);
+    entity.object3d.updateMatrixWorld(true);
+    entity.tiles.addEventListener("load-model", ({ scene }) => {
+      scene.updateMatrixWorld(true);
+      scene.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          prepareTile(object, toCrs, hidden);
+          object.material = material;
+        }
+      });
+      this.#redraw(true);
+    });
+    entity.castShadow = entity.receiveShadow = true;
+    await this.instance.add(entity);
+    this.#tiles.set(source, entity);
+    this.#credit(source.url, source.attribution);
+    this.#redraw(true);
+  }
+
+  showTiles(source: TilesSource, visible: boolean): void {
+    const entity = this.#tiles.get(source);
+    if (entity) {
+      entity.visible = visible;
+      this.#credit(source.url, visible ? source.attribution : undefined);
+      this.#redraw(true);
+    }
+  }
+
+  dispose(): void {
+    this.#look.dispose();
+    this.#controls.dispose();
+    this.models.forEach((model) => model.dispose());
+    this.instance.scene.environment?.dispose();
+    this.instance.dispose();
+  }
+
+  async #setUp(): Promise<void> {
+    const { instance } = this;
+    const { renderer, scene } = instance;
+    await instance.add(this.#map);
+    this.#levelMap();
+    scene.environment = await photoLight(renderer);
+    scene.environmentIntensity = PHOTO_INTENSITY;
+    scene.add(new THREE.AmbientLight(0xffffff, 1.9)); // for the map, which has no photo light
+    this.#sun.castShadow = true;
+    this.#sun.shadow.mapSize.set(4096, 4096);
+    this.#sun.shadow.bias = -0.0005;
+    this.#sun.shadow.normalBias = 0.05;
+    this.#sun.shadow.radius = 2;
+    scene.add(this.#sun, this.#sun.target);
+    this.#aimSun();
+    // Or the ground keeps the shadow of its earlier, coarser shape
+    this.#map.addEventListener("elevation-loaded", () => {
+      renderer.shadowMap.needsUpdate = true;
+    });
+    instance.addEventListener("before-render", () => {
+      const opacity = Math.min(this.#groundOpacity, this.#isUnderground() ? 0.5 : 1);
+      if (Math.abs(this.#map.opacity - opacity) > 1e-3) {
+        this.#map.opacity = opacity;
+      }
+    });
+    instance.addEventListener("after-render", () => this.#look.afterDraw());
+    this.#listenForClicks();
+    this.view("building");
+  }
+
+  #listenForClicks(): void {
+    const { domElement } = this.instance;
+    const ray = new THREE.Raycaster();
+    let down = new THREE.Vector2();
+    domElement.addEventListener("pointerdown", (event) => {
+      down = new THREE.Vector2(event.clientX, event.clientY);
+    });
+    domElement.addEventListener("pointerup", (event) => {
+      const isDrag = down.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > 4;
+      if (isDrag || event.button !== 0) {
+        return;
+      }
+      const { left, top, width, height } = domElement.getBoundingClientRect();
+      const x = ((event.clientX - left) / width) * 2 - 1;
+      const y = 1 - ((event.clientY - top) / height) * 2;
+      ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
+      const [hit] = this.models
+        .flatMap((model) => model.pick(ray) ?? [])
+        .sort((a, b) => a.distance - b.distance);
+      this.select(hit ? [hit.id] : []);
+      this.#emit("select", hit?.id);
+    });
+  }
+
+  #emit<E extends keyof ViewerEvents>(event: E, value: ViewerEvents[E]): void {
+    this.#listeners[event].forEach((listener) => listener(value));
+  }
+
+  #credit(key: string, attribution: string | undefined): void {
+    if (attribution) {
+      this.#credits.set(key, attribution);
+    } else {
+      this.#credits.delete(key);
+    }
+    this.#emit("credits", [...this.#credits.values()]);
+  }
+
+  #redraw(shadows = false): void {
+    this.instance.renderer.shadowMap.needsUpdate ||= shadows;
+    this.instance.notifyChange();
+  }
+
+  /** The middle of the models at ground level, and how far they reach from it. */
+  #frame(): { middle: THREE.Vector3; radius: number } {
+    const middle = new THREE.Vector3(...this.#options.center);
+    if (this.#bounds.isEmpty()) {
+      return { middle, radius: 60 };
+    }
+    const { x, y } = this.#bounds.getCenter(new THREE.Vector3());
+    middle.setX(x).setY(y);
+    return { middle, radius: Math.max(10, this.#bounds.getSize(new THREE.Vector3()).length() / 2) };
+  }
+
+  #aimSun(): void {
+    const { middle, radius } = this.#frame();
+    const reach = 4 * radius;
+    this.#sun.target.position.copy(middle);
+    this.#sun.position.set(-0.8, -1, 1.55).multiplyScalar(reach).add(middle);
+    const { camera } = this.#sun.shadow;
+    Object.assign(camera, { left: -reach, right: reach, top: reach, bottom: -reach });
+    camera.near = 1;
+    camera.far = 4 * reach;
+    camera.updateProjectionMatrix();
+    this.#sun.updateMatrixWorld(true);
+    this.#sun.target.updateMatrixWorld(true);
+  }
+
+  #levelMap(): void {
+    this.#map.object3d.position.z = this.#terrain ? 0 : this.#options.center[2];
+    this.#map.object3d.updateMatrixWorld(true);
+    this.#redraw(true);
+  }
+
+  #isUnderground(): boolean {
+    const { x, y, z } = this.camera.position;
+    const coordinates = new Coordinates(this.#extent.crs, x, y);
+    const elevation =
+      this.#terrain && this.#map.getElevation({ coordinates }).samples.at(-1)?.elevation;
+    return z < (elevation ?? this.#options.center[2]);
+  }
+
+  #imageSource(
+    url: string,
+    tileSize: number,
+    maxZoom: number,
+    format?: ImageFormat,
+  ): TiledImageSource {
+    const source = new XYZ({
+      projection: "EPSG:3857",
+      url,
+      tileSize,
+      maxZoom,
+      crossOrigin: "anonymous",
+    });
+    // Without workers, whose files a one-file bundle can't load: the map would wait for them forever
+    return new TiledImageSource({ source, format, enableWorkers: false });
+  }
+
+  async #finestZoom({ url, zooms }: TerrainSource): Promise<number> {
+    const [lon, lat] = toLonLat(
+      this.#options.crs,
+      this.#options.center[0],
+      this.#options.center[1],
+    );
+    const north = Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI;
+    for (const zoom of zooms) {
+      const tile = {
+        z: zoom,
+        x: Math.floor(((lon + 180) / 360) * 2 ** zoom),
+        y: Math.floor(((1 - north) / 2) * 2 ** zoom),
+      };
+      const response = await fetch(
+        url.replace(/{([xyz])}/g, (_, k: "x" | "y" | "z") => `${tile[k]}`),
+      );
+      if (response.ok) {
+        return zoom;
+      }
+    }
+    throw new Error(`No terrain at ${lon}, ${lat} in ${url}`);
+  }
+
+  #lonLatBox(reach: number): LonLatBox {
+    const { crs, center } = this.#options;
+    const [x, y] = center;
+    const corners = [-reach, reach].flatMap((dx) =>
+      [-reach, reach].map((dy) => toLonLat(crs, x + dx, y + dy)),
+    );
+    const lons = corners.map(([lon]) => lon);
+    const lats = corners.map(([, lat]) => lat);
+    return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  }
+
+  /** The registered footprints that are mostly in the outline, or the outline itself. */
+  async #footprintsIn(outline: Polygon): Promise<Polygon[]> {
+    const system = this.#extent.crs;
+    const panden = await bagPanden(this.#lonLatBox(150)).catch(() => []);
+    const footprints = panden
+      .map((rings): Polygon =>
+        rings.map((ring) =>
+          ring.map(([lon, lat]) => {
+            const { x, y } = new Coordinates(CoordinateSystem.epsg4326, lon, lat).as(system);
+            return [x, y];
+          }),
+        ),
+      )
+      .filter((footprint) => isMostlyInside(footprint, outline))
+      .map((footprint) => grow(footprint, 0.7));
+    return footprints.length ? footprints : [outline];
+  }
+}
+
+/** Numbers a tile's buildings for the lines, and leaves out those mostly in the hidden areas. */
+function prepareTile(mesh: THREE.Mesh, toCrs: THREE.Matrix4, hidden: Polygon[]): void {
+  const { geometry } = mesh;
+  mesh.castShadow = mesh.receiveShadow = true;
+  if (!geometry.getAttribute("normal")) {
+    geometry.computeVertexNormals();
+  }
+  const buildings = geometry.getAttribute("_feature_id_0");
+  if (!buildings) {
+    return;
+  }
+  geometry.setAttribute("element", buildings);
+  if (!hidden.length || !geometry.index) {
+    return;
+  }
+  const matrix = new THREE.Matrix4().multiplyMatrices(toCrs, mesh.matrixWorld);
+  const positions = geometry.getAttribute("position");
+  const corner = new THREE.Vector3();
+  const counts = new Map<number, { within: number; all: number }>();
+  for (let i = 0; i < positions.count; i++) {
+    const building = buildings.getX(i);
+    const count = counts.get(building) ?? { within: 0, all: 0 };
+    counts.set(building, count);
+    corner.fromBufferAttribute(positions, i).applyMatrix4(matrix);
+    count.all++;
+    count.within += Number(hidden.some((area) => isInside(corner.x, corner.y, area)));
+  }
+  const isShown = (building: number) => {
+    const { within, all } = counts.get(building)!;
+    return within <= all / 2;
+  };
+  const index = geometry.index.array;
+  const shown = index.filter((_, i) => isShown(buildings.getX(index[i - (i % 3)])));
+  geometry.setIndex(new THREE.BufferAttribute(shown, 1));
+}
