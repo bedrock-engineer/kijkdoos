@@ -13,3 +13,7 @@
 node_modules/
 dist/
 js/example/public/sixty5*
+python/src/kijkdoos/static/
+__pycache__/
+.venv/
+__marimo__/

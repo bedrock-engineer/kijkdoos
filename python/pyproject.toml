@@ -1,0 +1,52 @@
+[project]
+name = "kijkdoos"
+version = "0.0.0"
+description = "A good-looking 3D viewer for georeferenced BIM in Python notebooks, on a map with terrain and 3D Tiles"
+license = "Apache-2.0"
+authors = [{ name = "Bedrock.engineer" }]
+keywords = ["3d-tiles", "anywidget", "bim", "geobim", "gis", "marimo", "terrain", "viewer"]
+requires-python = ">=3.12"
+dependencies = [
+    "anywidget>=0.9",
+    "bimpolars",
+    "numpy>=2.0",
+    "polars>=2.2",
+    "pyproj>=3.7",
+    "shapely>=2.0",
+    "traitlets>=5",
+]
+
+[project.urls]
+Repository = "https://github.com/bedrock-engineer/kijkdoos"
+
+[dependency-groups]
+dev = ["bimpolars[ifc]", "marimo>=0.25", "mypy>=1.14", "pytest>=8.3", "ruff>=0.9"]
+
+[tool.uv.sources]
+bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "5e2729c" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+artifacts = ["src/kijkdoos/static/widget.js"] # built, so not in git
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["anywidget.*", "shapely.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["pyproj.network"]
+implicit_reexport = true
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "N", "RUF", "UP"]
+per-file-ignores = { "examples/*" = ["B018", "N803"] } # how marimo writes its cells

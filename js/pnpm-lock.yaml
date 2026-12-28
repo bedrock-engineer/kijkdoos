@@ -24,6 +24,9 @@ importers:
         specifier: ~0.186.0
         version: 0.186.1
     devDependencies:
+      '@anywidget/types':
+        specifier: ^0.4.0
+        version: 0.4.0
       '@types/geojson':
         specifier: ^7946.0.16
         version: 7946.0.16
@@ -73,6 +76,9 @@ packages:
         optional: true
       three:
         optional: true
+
+  '@anywidget/types@0.4.0':
+    resolution: {integrity: sha512-Qno/7V0lKHCMq3DJuSKKHMwilFKPSe8wFftL5xWmgaMCc938mNTtv+i19UrvDfpj9cQTnlPqyXy8t3JOgQ8laA==}
 
   '@dimforge/rapier3d-compat@0.12.0':
     resolution: {integrity: sha512-uekIGetywIgopfD97oDL5PfeezkFpNhwlzlaEYNOA0N6ghdsOvh/HYjSMek5Q2O1PYvRSDFcqFVJl4r4ZBwOow==}
@@ -1109,6 +1115,8 @@ snapshots:
       pmtiles: 4.5.0
     optionalDependencies:
       three: 0.186.1
+
+  '@anywidget/types@0.4.0': {}
 
   '@dimforge/rapier3d-compat@0.12.0': {}
 
