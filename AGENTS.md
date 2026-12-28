@@ -1,6 +1,6 @@
 # kijkdoos
 
-A 3D viewer for georeferenced geometry and its properties, for web pages and, later, marimo notebooks. `js/` is the npm package `@bedrock-engineer/kijkdoos`, on Giro3D and three.js; `js/example/` is a page with the building Sixty5.
+A 3D viewer for georeferenced geometry and its properties, for web pages and, later, marimo notebooks. `js/` is the npm package `@bedrock-engineer/kijkdoos`, on Giro3D and three.js; `js/example/` is a page with the building Sixty5, beside a MapLibre map of the footprints of what is selected.
 
 ## Checks
 

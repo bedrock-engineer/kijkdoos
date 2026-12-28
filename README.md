@@ -9,7 +9,7 @@ A good-looking 3D viewer for georeferenced geometry and its properties, on a map
 - ✨ Looks good without settings: soft light, shadows and thin dark lines
 - 🌍 Everything at its real place, with a map, terrain and 3D Tiles
 - 🕳️ The camera can go below the ground, to piles and soil
-- 🖱️ Click an element to get its id, and color elements by their properties
+- 🖱️ Click elements to get their ids, and color elements by their properties
 
 ## Usage
 
@@ -22,7 +22,7 @@ const viewer = await Viewer.create(document.querySelector("div"), {
   geoidHeight: 43.9,
 });
 viewer.addModel({ positions, triangleCounts, colors, ids, matrix });
-viewer.on("select", (id) => console.log(id));
+viewer.on("select", (ids) => console.log(ids));
 
 await viewer.setMap(PDOK_MAP);
 await viewer.setTerrain(MAPTERHORN);

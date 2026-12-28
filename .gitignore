@@ -12,4 +12,4 @@
 # Build output and caches
 node_modules/
 dist/
-js/example/public/sixty5.*
+js/example/public/sixty5*

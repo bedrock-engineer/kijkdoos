@@ -8,39 +8,63 @@
     <script type="module" src="./main.ts"></script>
   </head>
   <body>
-    <div id="viewer"></div>
-    <section id="tools" class="panel">
-      <h1>Sixty5</h1>
-      <div id="views">
-        <button value="building">Building</button>
-        <button value="below">Below</button>
-        <button value="area">Area</button>
-      </div>
-      <label>
-        Color by
-        <select id="color">
-          <option value="">Material</option>
-          <option value="class">Class</option>
-          <option value="storey">Storey</option>
-        </select>
-      </label>
-      <label>
-        Ground
-        <select id="map">
+    <main id="panes">
+      <!-- One sentence, split at the separator -->
+      <p id="hint-viewer">Click a building element<small>Shift-click for several</small></p>
+      <p id="hint-map">to see its footprint on the map</p>
+      <section id="viewer-pane">
+        <div id="viewer"></div>
+        <details id="tools" class="panel">
+          <summary><h1>Sixty5</h1></summary>
+          <div id="views">
+            <button value="building">Building</button>
+            <button value="below">Below</button>
+            <button value="area">Area</button>
+          </div>
+          <label>
+            Color by
+            <select id="color">
+              <option value="">Material</option>
+              <option value="class">Class</option>
+              <option value="storey">Storey</option>
+            </select>
+          </label>
+          <label>
+            Ground
+            <select id="map">
+              <option value="map">Map</option>
+              <option value="aerial">Aerial photo</option>
+              <option value="">Plain</option>
+            </select>
+          </label>
+          <label
+            >Opacity <input id="opacity" type="range" min="0.1" max="1" step="0.01" value="1"
+          /></label>
+          <label><input id="terrain" type="checkbox" checked /> Terrain</label>
+          <label><input id="buildings" type="checkbox" checked /> 3D BAG</label>
+          <label><input id="look" type="checkbox" checked /> Lines and soft shading</label>
+          <p id="problems"></p>
+        </details>
+        <footer id="credits"></footer>
+      </section>
+      <div
+        id="separator"
+        role="separator"
+        tabindex="0"
+        aria-label="Width of the viewer and the map"
+        aria-orientation="vertical"
+        aria-valuemin="20"
+        aria-valuemax="80"
+        title="Drag to resize, double-click to reset"
+      ></div>
+      <section id="map-pane">
+        <div id="footprints"></div>
+        <select id="background" aria-label="Background of the map">
           <option value="map">Map</option>
           <option value="aerial">Aerial photo</option>
-          <option value="">Plain</option>
         </select>
-      </label>
-      <label
-        >Opacity <input id="opacity" type="range" min="0.1" max="1" step="0.01" value="1"
-      /></label>
-      <label><input id="terrain" type="checkbox" checked /> Terrain</label>
-      <label><input id="buildings" type="checkbox" checked /> 3D BAG</label>
-      <label><input id="look" type="checkbox" checked /> Lines and soft shading</label>
-      <p id="problems"></p>
-    </section>
-    <dl id="properties" class="panel" hidden></dl>
-    <footer id="credits"></footer>
+        <div id="properties" class="panel" aria-live="polite" hidden></div>
+      </section>
+    </main>
   </body>
 </html>

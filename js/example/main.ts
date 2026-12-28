@@ -1,3 +1,4 @@
+import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import {
   MAPTERHORN,
   PDOK_3D_BUILDINGS,
@@ -8,6 +9,8 @@ import {
   type Point,
   type ViewName,
 } from "../src";
+import { FootprintMap, type Background, type Footprint } from "./footprint-map";
+import { splitter } from "./splitter";
 
 interface Sixty5 {
   center: Point;
@@ -23,10 +26,18 @@ const MAPS = { map: PDOK_MAP, aerial: PDOK_AERIAL, "": undefined };
 
 const find = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 
-const [sixty5, bytes] = await Promise.all([
-  fetch("sixty5.json").then((response) => response.json() as Promise<Sixty5>),
+const json = async <T>(url: string) => (await fetch(url)).json() as Promise<T>;
+
+splitter(find("separator"), find("panes"));
+find<HTMLDetailsElement>("tools").open = matchMedia("(min-width: 901px)").matches;
+
+const [sixty5, bytes, building, footprints] = await Promise.all([
+  json<Sixty5>("sixty5.json"),
   fetch("sixty5.bin").then((response) => response.arrayBuffer()),
+  json<FeatureCollection<Polygon | MultiPolygon>>("sixty5-outline.geojson"),
+  json<{ features: Footprint[] }>("sixty5-footprints.geojson"),
 ]);
+const map = new FootprintMap(find("footprints"), building.features[0], footprints.features);
 const { center, geoidHeight, matrix, triangleCounts, outline, properties } = sixty5;
 const triangles = triangleCounts.reduce((sum, count) => sum + count, 0);
 const ids = properties.id as string[];
@@ -57,16 +68,33 @@ attempt("The map", viewer.setMap(PDOK_MAP));
 attempt("The terrain", viewer.setTerrain(MAPTERHORN));
 attempt("The 3D BAG", viewer.addTiles(PDOK_3D_BUILDINGS, [outline]));
 
-viewer.on("select", (id) => {
-  const index = id === undefined ? -1 : ids.indexOf(id);
-  find("properties").hidden = index < 0;
-  find("properties").replaceChildren(
-    ...Object.entries(properties).flatMap(([name, values]) =>
-      [name, values[index] ?? "none"].map((text, i) =>
-        Object.assign(document.createElement(i ? "dd" : "dt"), { textContent: text }),
-      ),
-    ),
-  );
+const element = (tag: string, ...children: (string | Node)[]) => {
+  const node = document.createElement(tag);
+  node.append(...children);
+  return node;
+};
+
+viewer.on("select", (selected) => {
+  map.select(selected);
+  const indices = selected.map((id) => ids.indexOf(id));
+  const card = find("properties");
+  card.hidden = !selected.length;
+  if (selected.length > 1) {
+    const items = indices.map((i) =>
+      element("li", `${properties.class[i]}: ${properties.name[i]}`),
+    );
+    card.replaceChildren(`${selected.length} elements`, element("ul", ...items));
+  } else if (selected.length) {
+    const [i] = indices;
+    card.replaceChildren(
+      element("code", `${properties.class[i]}`),
+      element("strong", `${properties.name[i]}`),
+      `${properties.storey[i] ?? "No storey"}, at ${Number(properties.level[i]).toFixed(1)} m`,
+    );
+  }
+});
+find<HTMLSelectElement>("background").addEventListener("change", ({ target }) => {
+  map.setBackground((target as HTMLSelectElement).value as Background);
 });
 
 find("views").addEventListener("click", ({ target }) => {
@@ -100,4 +128,4 @@ find<HTMLInputElement>("look").addEventListener("change", ({ target }) => {
   viewer.look = (target as HTMLInputElement).checked;
 });
 
-Object.assign(window, { viewer }); // to try things in the browser's console
+Object.assign(window, { viewer, map }); // to try things in the browser's console

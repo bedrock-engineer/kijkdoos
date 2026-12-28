@@ -35,8 +35,8 @@ export interface ViewerOptions {
 export type ViewName = "building" | "below" | "area";
 
 export interface ViewerEvents {
-  /** A click on an element, or `undefined` for a click beside them. */
-  select: string | undefined;
+  /** The ids that are selected after a click; shift-click adds an element or takes it out. */
+  select: string[];
   /** The credit lines of what is on screen, which its sources ask you to show. */
   credits: string[];
 }
@@ -65,6 +65,7 @@ export class Viewer {
   #sun = new THREE.DirectionalLight(0xffffff, 1.25);
   #bounds = new THREE.Box3();
   #groundOpacity = 1;
+  #selected: string[] = [];
   #listeners: { [E in keyof ViewerEvents]: Set<(event: ViewerEvents[E]) => void> } = {
     select: new Set(),
     credits: new Set(),
@@ -174,8 +175,8 @@ export class Viewer {
 
   /** Marks the elements with these ids in every model. */
   select(ids: Iterable<string>): void {
-    const selected = [...ids];
-    this.models.forEach((model) => model.select(selected));
+    this.#selected = [...ids];
+    this.models.forEach((model) => model.select(this.#selected));
     this.#redraw();
   }
 
@@ -344,8 +345,13 @@ export class Viewer {
       const [hit] = this.models
         .flatMap((model) => model.pick(ray) ?? [])
         .sort((a, b) => a.distance - b.distance);
-      this.select(hit ? [hit.id] : []);
-      this.#emit("select", hit?.id);
+      const clicked = hit ? [hit.id] : [];
+      const before = event.shiftKey ? this.#selected : [];
+      this.select([
+        ...before.filter((id) => !clicked.includes(id)),
+        ...clicked.filter((id) => !before.includes(id)),
+      ]);
+      this.#emit("select", [...this.#selected]);
     });
   }
 
