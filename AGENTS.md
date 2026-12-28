@@ -28,6 +28,7 @@ uv run pytest
 - Use the terms in [GLOSSARY.md](GLOSSARY.md) in code, docs and commits, and add a term there only once its meaning is settled.
 - Keep the README and this file concise: a line goes in when a reader needs it and can't see it in the code.
 - Check a change you can see with a screenshot of the example. Unit tests are for logic.
+- `pnpm picture` in `js/` takes the picture in the READMEs again, from the published page. Look at it before you commit it.
 - Compare buildings with their footprints on the map after a change to coordinates: in the example, the PSV stadium stands south of the railway.
 - Rules for one area go in `docs/agents/<area>.md`, with a line here that says when to read it.
 
