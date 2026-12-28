@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { withoutAmbientLight } from "./look/light";
+import { PartsMesh } from "./parts-mesh";
 
 /** Triangles of one color, as three.js has them. The parts with the same id are one element. */
 export interface Part {
   id: string;
-  /** Three numbers per vertex. Parts with the same shape can share the array. */
+  /** Three numbers per vertex. Parts that share the array and `indices` are drawn from one copy. */
   positions: ArrayLike<number>;
   /** Three vertices per triangle. Without it, every three vertices are a triangle. */
   indices?: ArrayLike<number>;
@@ -26,19 +27,21 @@ const GREY = 0xcccccc;
 
 export class Model {
   readonly ids: string[];
-  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  readonly mesh: PartsMesh;
   readonly bounds: THREE.Box3;
 
-  #ownColors: Float32Array;
-  /** Per part: its element, and where its corners are. */
-  #parts: { element: number; first: number; end: number }[] = [];
+  /** The element and the own color of every part of the mesh. */
+  #parts: { element: number; color: THREE.Color }[];
   #colorBy?: (id: string) => THREE.ColorRepresentation | undefined;
   #selected = new Set<string>();
 
   constructor({ parts, matrix }: ModelData) {
     const elements = new Map<string, number>();
-    let corners = 0;
-    for (const { id, positions, indices } of parts) {
+    const toCrs = new THREE.Matrix4();
+    if (matrix) {
+      toCrs.fromArray(matrix);
+    }
+    const placed = parts.flatMap(({ id, positions, indices, color, matrix }) => {
       const count = indices?.length ?? positions.length / 3;
       if (count % 3 || positions.length % 3) {
         throw new Error(`The positions or indices of ${id} aren't whole triangles`);
@@ -46,64 +49,30 @@ export class Model {
       if (!elements.has(id)) {
         elements.set(id, elements.size);
       }
-      this.#parts.push({ element: elements.get(id)!, first: corners, end: corners + count });
-      corners += count;
-    }
-    this.ids = [...elements.keys()];
-
-    const position = new Float32Array(3 * corners);
-    const element = new Float32Array(corners);
-    this.#ownColors = new Float32Array(3 * corners);
-    const toCrs = new THREE.Matrix4();
-    if (matrix) {
-      toCrs.fromArray(matrix);
-    }
-    // The coordinates of a CRS are too large for float32, so the mesh is around its first vertex
-    let origin: THREE.Vector3 | undefined;
-    const transform = new THREE.Matrix4();
-    const color = new THREE.Color();
-    parts.forEach((part, p) => {
-      const { positions, indices } = part;
-      const { first, end } = this.#parts[p];
-      transform.copy(toCrs);
-      if (part.matrix) {
-        transform.multiply(new THREE.Matrix4().fromArray(part.matrix));
+      const toModel = new THREE.Matrix4();
+      if (matrix) {
+        toModel.fromArray(matrix);
       }
-      origin ??= new THREE.Vector3().fromArray(positions).applyMatrix4(transform);
-      const m = transform.elements;
-      const [dx, dy, dz] = [m[12] - origin.x, m[13] - origin.y, m[14] - origin.z];
-      color.set(part.color ?? GREY).convertSRGBToLinear();
-      element.fill(this.#parts[p].element, first, end);
-      for (let i = first; i < end; i++) {
-        const v = 3 * (indices ? indices[i - first] : i - first);
-        const [x, y, z] = [positions[v], positions[v + 1], positions[v + 2]];
-        position[3 * i] = m[0] * x + m[4] * y + m[8] * z + dx;
-        position[3 * i + 1] = m[1] * x + m[5] * y + m[9] * z + dy;
-        position[3 * i + 2] = m[2] * x + m[6] * y + m[10] * z + dz;
-        color.toArray(this.#ownColors, 3 * i);
-      }
+      const part = {
+        positions,
+        indices,
+        element: elements.get(id)!,
+        color: new THREE.Color(color ?? GREY).convertSRGBToLinear(),
+        matrix: toModel.premultiply(toCrs),
+      };
+      return count ? [part] : [];
     });
-    const geometry = new THREE.BufferGeometry()
-      .setAttribute("position", new THREE.BufferAttribute(position, 3))
-      .setAttribute("color", new THREE.BufferAttribute(this.#ownColors.slice(), 3))
-      .setAttribute("element", new THREE.BufferAttribute(element, 1));
-    geometry.computeVertexNormals();
-    this.mesh = new THREE.Mesh(
-      geometry,
+    this.ids = [...elements.keys()];
+    this.#parts = placed.map(({ element, color }) => ({ element, color }));
+    this.mesh = new PartsMesh(
+      placed,
       withoutAmbientLight(
-        new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          roughness: 0.6,
-          side: THREE.DoubleSide,
-        }),
+        new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }),
       ),
     );
     this.mesh.castShadow = this.mesh.receiveShadow = true;
-    if (origin) {
-      this.mesh.position.copy(origin);
-    }
-    this.mesh.updateMatrixWorld(true);
-    this.bounds = new THREE.Box3().setFromObject(this.mesh, true);
+    this.bounds = this.mesh.bounds;
+    this.#paint();
   }
 
   /** Colors the elements, or gives them their own colors back where `color` returns nothing. */
@@ -120,33 +89,21 @@ export class Model {
   /** The id of the element that the ray hits first, and how far away. */
   pick(ray: THREE.Raycaster): { id: string; distance: number } | undefined {
     const [hit] = ray.intersectObject(this.mesh, false);
-    if (!hit?.face) {
-      return undefined;
-    }
-    const element = this.mesh.geometry.getAttribute("element").getX(hit.face.a);
-    return { id: this.ids[element], distance: hit.distance };
+    return hit && { id: this.ids[this.#parts[hit.instanceId!].element], distance: hit.distance };
   }
 
   dispose(): void {
     this.mesh.removeFromParent();
-    this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
+    this.mesh.dispose();
   }
 
   #paint(): void {
-    const attribute = this.mesh.geometry.getAttribute("color");
-    const color = new THREE.Color();
-    attribute.array.set(this.#ownColors);
-    const colors = this.ids.map((id) => (this.#selected.has(id) ? SELECTED : this.#colorBy?.(id)));
-    for (const { element, first, end } of this.#parts) {
-      if (colors[element] === undefined) {
-        continue;
-      }
-      color.set(colors[element]).convertSRGBToLinear();
-      for (let corner = first; corner < end; corner++) {
-        attribute.setXYZ(corner, color.r, color.g, color.b);
-      }
-    }
-    attribute.needsUpdate = true;
+    const colors = this.ids.map((id) => {
+      const color = this.#selected.has(id) ? SELECTED : this.#colorBy?.(id);
+      return color === undefined ? undefined : new THREE.Color(color).convertSRGBToLinear();
+    });
+    this.#parts.forEach(({ element, color }, part) => {
+      this.mesh.setPartColor(part, colors[element] ?? color);
+    });
   }
 }

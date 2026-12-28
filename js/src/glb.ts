@@ -13,12 +13,15 @@ export async function readGlb(
   const { scene } = await new GLTFLoader().parseAsync(glb, "");
   scene.updateMatrixWorld(true);
   const parts: Part[] = [];
+  const positions = new Map<unknown, ArrayLike<number>>(); // one array for all uses of a shape
   scene.traverse((object) => {
     if (object instanceof THREE.Mesh) {
       const { index, attributes } = object.geometry as THREE.BufferGeometry;
+      const shape = positions.get(attributes.position) ?? numbers(attributes.position);
+      positions.set(attributes.position, shape);
       parts.push({
         id: nameOf(object) ?? `${parts.length}`,
-        positions: numbers(attributes.position),
+        positions: shape,
         indices: index?.array,
         color: hex(object.material as THREE.MeshStandardMaterial),
         matrix: object.matrixWorld.elements,

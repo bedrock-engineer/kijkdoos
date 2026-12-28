@@ -8,4 +8,5 @@ The look is Speckle's: light from a photo, one sun, soft shading in corners, and
 - Tiles are decoded without web workers. In a bundle of one file a worker can't load, and Giro3D then waits for the map forever without an error.
 - The shadow map is redrawn only when asked. Terrain that changes shape after that gets false stripes, so `elevation-loaded` asks for it.
 - The lines and the shading fade with distance, or a neighbourhood far away turns black.
+- `js/src/parts-mesh.ts` keeps every shape on the graphics card once, and draws it in blocks of 16 triangles. The pictures the lines are made from have to do that too, so a new material that draws models needs its `CORNERS`. three.js's `BatchedMesh` shares shapes as well, but has a draw for every part: with 20,000 of them on an Intel Arc 140T, a picture took twice as long as with one big mesh, and with the blocks two thirds as long.
 - Terrain tiles are read through a `VideoFrame`, not a canvas: Brave changes some pixels of a canvas that is read, and that gives spikes of 256 m. Check terrain changes in Brave too.

@@ -36,7 +36,7 @@ await viewer.addTiles(PDOK_3D_BUILDINGS);
 
 A glb has no CRS and no ids of its own. Its x, y and z are metres to the east, up, and to the south, and the names of its nodes are the ids.
 
-Without a file, `viewer.addModel({ parts })` takes plain arrays as three.js has them: each part has an `id`, `positions`, and optionally `indices`, a `color` and a `matrix`.
+Without a file, `viewer.addModel({ parts })` takes plain arrays as three.js has them: each part has an `id`, `positions`, and optionally `indices`, a `color` and a `matrix`. Parts that share their arrays, such as a hundred equal doors, are kept in memory once.
 
 [Source, example and more on GitHub](https://github.com/bedrock-engineer/kijkdoos)
 

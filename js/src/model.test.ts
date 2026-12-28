@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { Box3, Color, Raycaster, Vector3 } from "three";
 import { expect, test } from "vitest";
 import { readGlb } from "./glb";
 import { Model } from "./model";
@@ -6,28 +6,83 @@ import { Model } from "./model";
 const POSITIONS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 2, 0]);
 const INDICES = new Uint16Array([0, 1, 2, 0, 2, 3]);
 
-test("parts with the same id are one element, and can share a shape", () => {
+const RECTANGLE = { positions: POSITIONS, indices: INDICES };
+const TURNED = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1];
+
+/** A ray straight down at a place. */
+const above = (x: number, y: number) =>
+  new Raycaster(new Vector3(x, y, 100), new Vector3(0, 0, -1));
+
+/** The color and the element's number of a block of triangles. */
+const blockAt = ({ mesh }: Model, i: number) => [
+  ...mesh.getColorAt(i, new Color()).toArray(),
+  mesh.geometry.getAttribute("block").getZ(i),
+];
+
+test("parts with the same id are one element", () => {
   const model = new Model({
     parts: [
-      { id: "door", positions: POSITIONS, indices: INDICES, color: "#ff0000" },
-      { id: "wall", positions: POSITIONS, indices: INDICES },
+      { id: "door", ...RECTANGLE, color: "#ff0000" },
+      { id: "wall", ...RECTANGLE },
       { id: "door", positions: POSITIONS.slice(0, 9), color: "#0000ff" },
     ],
   });
   expect(model.ids).toEqual(["door", "wall"]);
-  const { element, color } = model.mesh.geometry.attributes;
-  expect([element.getX(0), element.getX(6), element.getX(12)]).toEqual([0, 1, 0]);
-  expect([color.getX(0), color.getZ(12)]).toEqual([1, 1]);
+  expect(blockAt(model, 0)).toEqual([1, 0, 0, 0]);
+  expect(blockAt(model, 1)[3]).toBe(1);
+  expect(blockAt(model, 2)).toEqual([0, 0, 1, 0]);
+  model.colorBy((id) => (id === "door" ? "#00ff00" : undefined));
+  expect([blockAt(model, 0), blockAt(model, 2)]).toEqual([
+    [0, 1, 0, 0],
+    [0, 1, 0, 0],
+  ]);
+  model.colorBy();
+  expect(blockAt(model, 0)).toEqual([1, 0, 0, 0]);
+});
+
+test("parts that share a shape are drawn from one copy, each at its own place", () => {
+  const model = new Model({
+    parts: [
+      { id: "a", ...RECTANGLE },
+      { id: "b", ...RECTANGLE, matrix: TURNED },
+    ],
+  });
+  const { array } = model.mesh.geometry.getAttribute("block");
+  expect([...array]).toEqual([0, 5, 0, 0, 5, 1]);
+  expect(model.bounds).toEqual(new Box3(new Vector3(0, 0, 0), new Vector3(10, 2, 0)));
+  // Without this Giro3D cuts off what is close to the camera
+  expect(model.mesh.geometry.boundingSphere?.radius).toBeCloseTo(Math.hypot(5, 1));
+  expect(model.pick(above(0.5, 1.5))).toEqual({ id: "a", distance: 100 });
+  expect(model.pick(above(8.5, 0.5))).toEqual({ id: "b", distance: 100 });
+  expect(model.pick(above(5, 0.5))).toBeUndefined();
+});
+
+test("a shape with many triangles is drawn in blocks", () => {
+  const triangles = Array.from({ length: 20 }, () => [0, 1, 2]).flat();
+  const { mesh } = new Model({ parts: [{ id: "a", positions: POSITIONS, indices: triangles }] });
+  expect([...mesh.geometry.getAttribute("block").array]).toEqual([0, 47, 0, 48, 11, 0]);
+});
+
+test("a model without triangles is empty", () => {
+  const model = new Model({ parts: [{ id: "a", positions: [] }] });
+  expect(model.ids).toEqual(["a"]);
+  expect(model.bounds.isEmpty()).toBe(true);
+  expect(model.pick(above(0, 0))).toBeUndefined();
 });
 
 test("a part far from the origin keeps its size", () => {
-  const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 160071.503, 384156.507, 18.625, 1];
-  const { mesh } = new Model({
-    parts: [{ id: "a", positions: POSITIONS, indices: INDICES, matrix }],
-  });
-  const corner = new Vector3().fromBufferAttribute(mesh.geometry.attributes.position, 2);
-  expect(corner.toArray()).toEqual([1, 2, 0]);
-  expect(mesh.position.toArray()).toEqual([160071.503, 384156.507, 18.625]);
+  const [x, y, z] = [160071.503, 384156.507, 18.625];
+  const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+  const far = Array.from(POSITIONS, (value, i) => value + [x, y, z][i % 3]);
+  for (const part of [
+    { id: "a", ...RECTANGLE, matrix },
+    { id: "a", positions: far, indices: INDICES },
+  ]) {
+    const { mesh, bounds } = new Model({ parts: [part] });
+    expect(mesh.position.toArray()).toEqual([x, y, z]);
+    const size = bounds.getSize(new Vector3());
+    expect([size.x, size.y]).toEqual([expect.closeTo(1, 6), expect.closeTo(2, 6)]);
+  }
 });
 
 test("a glb has its nodes as elements, with z up", async () => {
@@ -36,6 +91,8 @@ test("a glb has its nodes as elements, with z up", async () => {
   expect(model.ids).toEqual(["0$a.b", "0$a b"]);
   const { min, max } = model.bounds;
   expect([...min.toArray(), ...max.toArray()]).toEqual([5, -30, 7, 16, -30, 9]);
+  // The second one is drawn from the same corners
+  expect(model.mesh.geometry.getAttribute("block").getX(1)).toBe(0);
 });
 
 /** Two nodes with the same rectangle, which stands up. */

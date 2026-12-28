@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SimplexNoise } from "three/examples/jsm/math/SimplexNoise.js";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import { CORNERS } from "../parts-mesh";
 import { speckleStaticAoGenerateFrag as aoShader } from "./speckle-ao";
 import { speckleEdgesGeneratorFrag as edgeShader } from "./speckle-edges";
 
@@ -48,9 +49,24 @@ function dataMaterial(size: THREE.Vector2, body: string): THREE.ShaderMaterial {
       far: { value: 0 },
       ground: { value: null },
       size: { value: size },
+      corners: { value: null }, // of the `PartsMesh` that is drawn
     },
-    vertexShader: `attribute float element; varying float vElement; varying vec3 vView;
-      void main() { vElement = element; vec4 p = modelViewMatrix * vec4(position, 1.); vView = p.xyz; gl_Position = projectionMatrix * p; }`,
+    vertexShader: `varying float vElement; varying vec3 vView;
+      #ifdef USE_INSTANCING
+        ${CORNERS}
+      #else
+        attribute float element;
+      #endif
+      void main() {
+        #ifdef USE_INSTANCING
+          vElement = float(block.z);
+          vec4 p = instanceMatrix * vec4(cornerAt(cornerIndex()), 1.);
+        #else
+          vElement = element;
+          vec4 p = vec4(position, 1.);
+        #endif
+        p = modelViewMatrix * p; vView = p.xyz; gl_Position = projectionMatrix * p;
+      }`,
     fragmentShader: `#include <common>
       #include <packing>
       uniform float near, far; uniform sampler2D ground; uniform vec2 size;
