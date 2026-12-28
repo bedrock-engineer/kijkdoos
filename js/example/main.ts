@@ -55,6 +55,7 @@ viewer.addModel({
   matrix,
 });
 viewer.view("building");
+find("loading").remove();
 
 function attempt(what: string, loading: Promise<void>) {
   loading.catch((error: unknown) => {
