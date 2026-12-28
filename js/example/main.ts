@@ -16,7 +16,6 @@ interface Sixty5 {
   center: Point;
   geoidHeight: number;
   matrix: number[];
-  triangleCounts: number[];
   outline: [number, number][];
   properties: Record<"id" | "name" | "class" | "storey" | "level", (string | number | null)[]>;
 }
@@ -31,15 +30,14 @@ const json = async <T>(url: string) => (await fetch(url)).json() as Promise<T>;
 splitter(find("separator"), find("panes"));
 find<HTMLDetailsElement>("tools").open = matchMedia("(min-width: 901px)").matches;
 
-const [sixty5, bytes, building, footprints] = await Promise.all([
+const [sixty5, glb, building, footprints] = await Promise.all([
   json<Sixty5>("sixty5.json"),
-  fetch("sixty5.bin").then((response) => response.arrayBuffer()),
+  fetch("sixty5.glb").then((response) => response.arrayBuffer()),
   json<FeatureCollection<Polygon | MultiPolygon>>("sixty5-outline.geojson"),
   json<{ features: Footprint[] }>("sixty5-footprints.geojson"),
 ]);
 const map = new FootprintMap(find("footprints"), building.features[0], footprints.features);
-const { center, geoidHeight, matrix, triangleCounts, outline, properties } = sixty5;
-const triangles = triangleCounts.reduce((sum, count) => sum + count, 0);
+const { center, geoidHeight, matrix, outline, properties } = sixty5;
 const ids = properties.id as string[];
 
 const viewer = await Viewer.create(find<HTMLDivElement>("viewer"), {
@@ -47,13 +45,7 @@ const viewer = await Viewer.create(find<HTMLDivElement>("viewer"), {
   center,
   geoidHeight,
 });
-viewer.addModel({
-  positions: new Float32Array(bytes, 0, 9 * triangles),
-  colors: new Uint8Array(bytes, 36 * triangles),
-  triangleCounts,
-  ids,
-  matrix,
-});
+await viewer.addGlb(glb, matrix);
 viewer.view("building");
 find("loading").remove();
 
@@ -110,7 +102,9 @@ find<HTMLSelectElement>("color").addEventListener("change", ({ target }) => {
     return;
   }
   const values = [...new Set(properties[column])];
-  viewer.colorBy((_, i) => COLORS[values.indexOf(properties[column][i]) % COLORS.length]);
+  const colors = properties[column].map((value) => COLORS[values.indexOf(value) % COLORS.length]);
+  const byId = new Map(ids.map((id, i) => [id, colors[i]]));
+  viewer.colorBy((id) => byId.get(id));
 });
 find<HTMLSelectElement>("map").addEventListener("change", ({ target }) => {
   attempt("The map", viewer.setMap(MAPS[(target as HTMLSelectElement).value as keyof typeof MAPS]));

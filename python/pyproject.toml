@@ -8,7 +8,6 @@ keywords = ["3d-tiles", "anywidget", "bim", "geobim", "gis", "marimo", "terrain"
 requires-python = ">=3.12"
 dependencies = [
     "anywidget>=0.9",
-    "bimpolars",
     "numpy>=2.0",
     "polars>=2.2",
     "pyproj>=3.7",
@@ -23,7 +22,7 @@ Repository = "https://github.com/bedrock-engineer/kijkdoos"
 dev = ["bimpolars[ifc]", "marimo>=0.25", "mypy>=1.14", "pytest>=8.3", "ruff>=0.9"]
 
 [tool.uv.sources]
-bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "5e2729c" }
+bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "77d8738b8854d1230897e101871e52826df06f8d" }
 
 [build-system]
 requires = ["hatchling"]

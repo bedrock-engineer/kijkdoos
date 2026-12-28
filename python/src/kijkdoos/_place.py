@@ -12,6 +12,7 @@ import numpy.typing as npt
 import pyproj
 import pyproj.network as network
 from pyproj.crs import CompoundCRS
+from pyproj.exceptions import ProjError
 
 Array = npt.NDArray[np.float64]
 
@@ -40,41 +41,67 @@ class Place:
         )
 
 
-def place(points: Array, crs: pyproj.CRS) -> tuple[Array, Place | None]:
-    """The points in metres around the middle of the model, and where that middle is.
+def place(points: Array, crs: pyproj.CRS | None) -> tuple[Array, Place | None]:
+    """The matrix that takes a model to metres around its middle, and where that middle is.
 
-    There is no place for a CRS that isn't georeferenced, such as that of a model fresh from its
-    IFC file.
+    ``points`` are the outer points of the model, in metres along the axes of the CRS. There is no
+    place without a CRS that is georeferenced, such as for a model fresh from its IFC file.
     """
-    if any(part.is_engineering for part in (crs, *crs.sub_crs_list)):
-        metres = points * [axis.unit_conversion_factor for axis in crs.axis_info]
-        middle = _middle(metres)
-        return metres - [middle[0], middle[1], 0], None
+    middle = _middle(points)
+    if crs is None or any(part.is_engineering for part in (crs, *crs.sub_crs_list)):
+        matrix = np.eye(4)
+        matrix[:2, 3] = -middle[:2]
+        return matrix, None
+
+    if crs.is_geographic or crs.is_geocentric:
+        raise ValueError(
+            f"A model is in metres along the axes of its CRS, so {crs.name} can't be it"
+        )
 
     base = _base(crs)
     horizontal = (base.sub_crs_list or [base])[0]
-    x, y, z = _transform(crs, base, points.T)
     vertical_unit = base.axis_info[-1].unit_conversion_factor if len(base.axis_info) == 3 else 1
+    # One matrix fits the whole model: the map projections differ by less than 5 mm over 1 km
+    reach = max(10.0, float(np.ptp(points[:, :2], axis=0).max()) / 2)
+    zero = np.array([middle[0], middle[1], 0.0])
+    steps = zero + reach * np.vstack([np.zeros(3), np.eye(3), -np.eye(3)])
+    x, y, z = _transform(crs, base, (steps / units(crs)).T)
     z = z * vertical_unit
-    with _grids():
-        lon, lat = _transform(horizontal, "OGC:CRS84", (x, y))
-        middle_lon, middle_lat = (float(v) for v in _middle(np.column_stack([lon, lat])).round(7))
-        inverse = pyproj.Transformer.from_crs("OGC:CRS84", horizontal, always_xy=True)
-        middle_x, middle_y = inverse.transform(middle_lon, middle_lat)
-        geoid_height = _geoid_height(base, middle_x, middle_y)
-    ground = float(z.min())
-    if base is not crs:
-        *_, zero = _transform(crs, base, (points[:1, 0], points[:1, 1], np.zeros(1)))
-        ground = float(zero[0]) * vertical_unit
+    try:
+        with _grids():
+            lon, lat, middle_lon, middle_lat, geoid_height = _on_earth(base, horizontal, x, y)
+    except ProjError:  # no internet: less exact, without the grids
+        lon, lat, middle_lon, middle_lat, geoid_height = _on_earth(base, horizontal, x, y)
     result = Place(
         middle_lon,
         middle_lat,
-        ground,
+        float(z[0]) if base is not crs else float(z[0] + points[:, 2].min()),
         geoid_height,
         in_rd_new=horizontal.to_epsg() == 28992,
     )
     east, north = _transform("OGC:CRS84", result.proj4, (lon, lat))
-    return np.column_stack([east, north, z]), result
+    placed = np.column_stack([east, north, z])
+    matrix = np.eye(4)
+    matrix[:3, :3] = (placed[1:4] - placed[4:7]).T / (2 * reach)
+    matrix[:3, 3] = placed[0] - matrix[:3, :3] @ zero
+    return matrix, result
+
+
+def _on_earth(
+    base: pyproj.CRS, horizontal: pyproj.CRS, x: Array, y: Array
+) -> tuple[Array, Array, float, float, float | None]:
+    lon, lat = _transform(horizontal, "OGC:CRS84", (x, y))
+    middle_lon, middle_lat = round(float(lon[0]), 7), round(float(lat[0]), 7)
+    inverse = pyproj.Transformer.from_crs("OGC:CRS84", horizontal, always_xy=True)
+    middle_x, middle_y = inverse.transform(middle_lon, middle_lat)
+    return lon, lat, middle_lon, middle_lat, _geoid_height(base, middle_x, middle_y)
+
+
+def units(crs: pyproj.CRS | None) -> tuple[float, float, float]:
+    """How many metres a unit of each axis is."""
+    factors = [axis.unit_conversion_factor for axis in crs.axis_info] if crs else [1.0] * 3
+    x, y, z = (*factors, 1.0)[:3]
+    return x, y, z
 
 
 def _middle(points: Array) -> Array:
