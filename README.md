@@ -56,7 +56,7 @@ cd ../python
 uv run marimo edit examples/sixty5.py
 ```
 
-The web page, in `js`:
+The web page, in `js` after `pnpm build:widget`:
 
 ```sh
 uv run example/sixty5.py
