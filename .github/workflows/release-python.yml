@@ -25,9 +25,10 @@ jobs:
         run: test "$GITHUB_REF_NAME" = "py-$(uv version --short)"
         working-directory: python
 
-      - name: Build the widget
-        run: pnpm install --frozen-lockfile && pnpm build:widget
-        working-directory: js
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just setup-js build-widget
       - run: uv build --out-dir ../dist
         working-directory: python
       - name: Import the built wheel, which fails without the widget

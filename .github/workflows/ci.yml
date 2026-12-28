@@ -8,9 +8,6 @@ on:
 jobs:
   js:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: js
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -21,12 +18,11 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: js/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm lint
-      - run: pnpm format:check
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just setup-js
+      - run: just check-js
 
   python:
     runs-on: ubuntu-latest
@@ -41,13 +37,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: js/pnpm-lock.yaml
       - uses: astral-sh/setup-uv@v6
-      - run: pnpm install --frozen-lockfile && pnpm build:widget
-        working-directory: js
-      - run: uv sync --locked
-        working-directory: python
-      - run: uv run ruff check && uv run ruff format --check
-        working-directory: python
-      - run: uv run mypy
-        working-directory: python
-      - run: uv run pytest
-        working-directory: python
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just setup
+      - run: just check-py

@@ -1,6 +1,6 @@
 // Takes the picture of the READMEs from the published page: `pnpm picture`, or
-// `pnpm picture http://localhost:5173` for another one. It uses the browser at $BROWSER, or the
-// one of `pnpm exec playwright-core install chromium`.
+// `pnpm picture http://localhost:5173` for another one. It uses the browser at $PICTURE_BROWSER, or
+// the one of `pnpm exec playwright-core install chromium`.
 import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
@@ -8,7 +8,7 @@ const url = process.argv[2] ?? "https://bedrock-engineer.github.io/kijkdoos/";
 const file = new URL("../../docs/images/sixty5.webp", import.meta.url);
 const timeout = 600_000; // without a graphics card a picture takes minutes
 
-const browser = await chromium.launch({ executablePath: process.env.BROWSER });
+const browser = await chromium.launch({ executablePath: process.env.PICTURE_BROWSER });
 const page = await browser.newPage({
   viewport: { width: 1440, height: 772 },
   deviceScaleFactor: 2,
