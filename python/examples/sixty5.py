@@ -40,7 +40,7 @@ def _(data, georeferenced_bim_crs, math, read_ifc, set_crs):
         rotation=math.degrees(math.atan2(-0.7700680491484481, 0.6379617540893054)),
         unit=model,
     )
-    elements = set_crs(model, crs).frame
+    elements = set_crs(model, crs)
     return (elements,)
 
 
