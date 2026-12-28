@@ -1,9 +1,10 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["bimpolars[ifc]", "shapely"]
+# dependencies = ["bimpolars[ifc]", "kijkdoos", "shapely"]
 #
 # [tool.uv.sources]
-# bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "8d58a51d434580ee6eeb3a2dd701cdc071b52495" }
+# bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "4ee8ce3eec6fa65e3fd2a3b7bf9221bbe0dacfcd" }
+# kijkdoos = { path = "../../python" }
 # ///
 """Writes the example's data into public/: `uv run example/sixty5.py`.
 
@@ -21,7 +22,9 @@ import shapely
 from bimpolars import data, read_ifc, simple_features
 from bimpolars.geobim import georeferenced_bim_crs, set_crs, with_geog
 from bimpolars.geometry import geometries
-from bimpolars.gltf import EXCLUDED_CLASSES, _geometry
+from bimpolars.gltf import EXCLUDED_CLASSES
+from bimpolars.mesh import mesh_arrays
+from kijkdoos import to_glb
 
 # Sixty5's place in RD New and NAP, as its architects gave it, and NLGEO2018's height there
 ORIGIN = [160_071.5, 384_156.5, 18.625]
@@ -37,13 +40,11 @@ elements = elements.filter(
     pl.col("mesh").is_not_null() & ~pl.col("class").cast(pl.String).is_in(EXCLUDED_CLASSES)
 ).join(storeys, on="container", how="left", maintain_order="left")
 
-vertices, faces, materials, face_material = _geometry(elements["mesh"], 0.001)
-counts = (elements["mesh"].struct.field("faces").list.len() // 3).to_numpy()
-colors = np.array([rgba[:3] for _, rgba in materials])[face_material]
-
 # The outline of the floors, to leave the building itself out of the 3D BAG
-is_floor = elements["class"].cast(pl.String).is_in(["IfcSlab", "IfcFooting"]).to_numpy()
-floors = shapely.polygons(vertices[faces[np.repeat(is_floor, counts)]][:, :, :2])
+is_floor = pl.col("class").cast(pl.String).is_in(["IfcSlab", "IfcFooting"])
+meshes = mesh_arrays(elements.filter(is_floor)["mesh"])
+first_vertices = np.repeat(meshes.vertex_offsets[:-1], np.diff(meshes.face_offsets))
+floors = shapely.polygons(meshes.vertices[meshes.faces + first_vertices[:, None], :2] / 1000)
 floors = shapely.buffer(floors[shapely.area(floors) > 1e-6], 0.05)
 outline = max(shapely.get_parts(shapely.union_all(floors)), key=shapely.area).simplify(0.1)
 
@@ -53,16 +54,13 @@ properties = elements.select(
 )
 out = Path(__file__).parent / "public"
 out.mkdir(exist_ok=True)
-(out / "sixty5.bin").write_bytes(
-    vertices[faces].astype("<f4").tobytes() + (colors * 255).round().astype("u1").tobytes()
-)
+(out / "sixty5.glb").write_bytes(to_glb(elements))
 (out / "sixty5.json").write_text(
     json.dumps(
         {
             "center": ORIGIN,
             "geoidHeight": GEOID_HEIGHT,
             "matrix": [cos, sin, 0, 0, -sin, cos, 0, 0, 0, 0, 1, 0, x, y, z, 1],
-            "triangleCounts": counts.tolist(),
             "outline": [
                 [x + cos * u - sin * v, y + sin * u + cos * v] for u, v in outline.exterior.coords
             ],

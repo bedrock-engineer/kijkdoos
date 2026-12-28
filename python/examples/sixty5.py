@@ -40,8 +40,8 @@ def _(data, georeferenced_bim_crs, math, read_ifc, set_crs):
         rotation=math.degrees(math.atan2(-0.7700680491484481, 0.6379617540893054)),
         unit=model,
     )
-    bimdf = set_crs(model, crs)
-    return (bimdf,)
+    elements = set_crs(model, crs).frame
+    return (elements,)
 
 
 @app.cell
@@ -52,8 +52,8 @@ def _(mo):
 
 
 @app.cell
-def _(Viewer, bimdf, mo):
-    viewer = mo.ui.anywidget(Viewer(bimdf))
+def _(Viewer, elements, mo):
+    viewer = mo.ui.anywidget(Viewer(elements))
     viewer
     return (viewer,)
 

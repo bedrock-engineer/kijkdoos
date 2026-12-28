@@ -15,6 +15,7 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { ecefToCrs, toLonLat, type Crs, type Point } from "./crs";
 import { PHOTO_INTENSITY, photoLight, withoutAmbientLight } from "./look/light";
 import { Look } from "./look/look";
+import { readGlb } from "./glb";
 import { Model, type ModelData } from "./model";
 import { grow, isInside, isMostlyInside, type Polygon } from "./polygon";
 import type { MapSource, TerrainSource, TilesSource } from "./sources";
@@ -171,6 +172,16 @@ export class Viewer {
     this.#aimSun();
     this.#redraw(true);
     return model;
+  }
+
+  /**
+   * Adds the model in a glb file. The names of its nodes are the ids of the elements.
+   *
+   * Its x, y and z are metres to the east, up, and to the south in the viewer's CRS. For other
+   * coordinates, `matrix` goes from (east, north, up) in the file to the CRS, column by column.
+   */
+  async addGlb(glb: ArrayBuffer, matrix?: ArrayLike<number>): Promise<Model> {
+    return this.addModel(await readGlb(glb, matrix));
   }
 
   /** Marks the elements with these ids in every model. */

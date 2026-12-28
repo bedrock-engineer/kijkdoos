@@ -9,28 +9,34 @@ from typing import Any
 
 import anywidget
 import polars as pl
+import pyproj
 import traitlets
-from bimpolars import BimDataFrame
-from bimpolars.gltf import EXCLUDED_CLASSES
 
 from kijkdoos._colors import colors_of
+from kijkdoos._model import from_file, from_frame, outline
 from kijkdoos._place import Place, place
-from kijkdoos._triangles import outline, triangles
 
 
 class Viewer(anywidget.AnyWidget):
-    """Shows a BimDataFrame in 3D, at its place on the map.
+    """Shows a model in 3D, at its place on the map.
 
     Click an element to select it, and shift-click to select several. In marimo, wrap the viewer
     in ``mo.ui.anywidget`` and use ``viewer.selection`` in another cell, which then runs again
     after every click.
 
     A model in RD New gets PDOK's map and the 3D BAG around it, and elsewhere the map is
-    OpenStreetMap. A model that isn't georeferenced is shown on its own: place it with
-    ``bimpolars.set_crs`` first.
+    OpenStreetMap. A model without a georeferenced CRS is shown on its own.
 
     Args:
-        bimdf (BimDataFrame): The elements. Those with a mesh are drawn, except openings.
+        model (pl.DataFrame | bytes | str | Path): A polars DataFrame with a row per element, or a
+            glb file. The DataFrame has the columns ``id`` and ``mesh``: a struct like a glTF node,
+            with a ``matrix`` to the CRS and ``primitives``, as bimpolars makes it. In a glb the
+            names of the nodes are the ids, and x, y and z are metres to the east, up, and to the
+            south.
+        crs (Any): The CRS of the model, as pyproj takes it, such as ``"EPSG:7415"``. Without it,
+            it is the CRS in the type of the ``mesh`` column, and a glb has no place.
+        properties (pl.DataFrame | None): The properties of the elements in a glb, with a column
+            ``id``. A DataFrame has them itself.
         color_by (str | pl.Expr | None): The column or polars expression to color the elements by.
             Without it they have the colors of their materials.
         map (bool): Whether to show the map.
@@ -43,30 +49,37 @@ class Viewer(anywidget.AnyWidget):
 
     selected = traitlets.List(traitlets.Unicode()).tag(sync=True)
     height = traitlets.Int(600).tag(sync=True)
-    _geometry = traitlets.Bytes().tag(sync=True)
-    _ids = traitlets.List(traitlets.Unicode()).tag(sync=True)
+    _glb = traitlets.Bytes().tag(sync=True)
     _scene = traitlets.Dict().tag(sync=True)
-    _colors = traitlets.List(traitlets.Unicode(allow_none=True)).tag(sync=True)
+    _colors: Any = traitlets.Dict().tag(sync=True)
     _legend: Any = traitlets.Dict(None, allow_none=True).tag(sync=True)
 
     def __init__(
         self,
-        bimdf: BimDataFrame,
+        model: pl.DataFrame | bytes | str | Path,
         *,
+        crs: Any = None,
+        properties: pl.DataFrame | None = None,
         color_by: str | pl.Expr | None = None,
         map: bool = True,
         terrain: bool = True,
         buildings: bool = True,
         height: int = 600,
     ) -> None:
-        is_opening = pl.col("class").cast(pl.String).is_in(EXCLUDED_CLASSES).fill_null(False)
-        self._bimdf = bimdf
-        self._drawn = bimdf.frame.filter(pl.col("mesh").is_not_null() & ~is_opening)
-        if self._drawn.is_empty():
-            raise ValueError("The BimDataFrame has no elements with a mesh to show")
-        shapes = triangles(self._drawn["mesh"])
-        points, where = place(shapes.vertices, bimdf.crs)
-        scene = _scene(where, float(points[:, 2].min()), map=map, terrain=terrain)
+        crs = None if crs is None else pyproj.CRS.from_user_input(crs)
+        if isinstance(model, pl.DataFrame):
+            glb, crs = from_frame(model, crs)
+            properties = model if properties is None else properties
+        elif isinstance(model, bytes | str | Path):
+            glb = from_file(model)
+        else:
+            raise TypeError(f"The model is a polars DataFrame or a glb, not {type(model).__name__}")
+        self._ids = pl.DataFrame({"id": glb.ids}).unique(maintain_order=True)
+        self._properties = self._ids if properties is None else properties
+        matrix, where = place(glb.corners.reshape(-1, 3), crs)
+        corners = glb.corners @ matrix[:3, :3].T + matrix[:3, 3]
+        scene = _scene(where, float(corners[:, :, 2].min()), map=map, terrain=terrain)
+        scene["matrix"] = matrix.T.ravel().tolist()  # column by column
         if where and where.in_rd_new and buildings:
             if where.geoid_height is None:
                 warnings.warn(
@@ -75,25 +88,18 @@ class Viewer(anywidget.AnyWidget):
                     stacklevel=2,
                 )
             else:
-                scene["buildings"] = [outline(points, shapes.vertex_counts)]
+                scene["buildings"] = [outline(corners)]
         super().__init__(
             height=height,
-            _ids=self._drawn["id"].to_list(),
             _scene=scene,
-            _geometry=gzip.compress(
-                shapes.face_counts.astype("<u4").tobytes()
-                + points[shapes.faces].astype("<f4").tobytes()
-                + shapes.colors.tobytes(),
-                compresslevel=5,
-            ),
+            _glb=gzip.compress(glb.data, compresslevel=5),
         )
         self.color_by = color_by
 
     @property
-    def selection(self) -> BimDataFrame:
+    def selection(self) -> pl.DataFrame:
         """The rows of the selected elements."""
-        rows = self._bimdf.frame.filter(pl.col("id").is_in(self.selected))
-        return self._bimdf.with_frame(rows)
+        return self._properties.filter(pl.col("id").cast(pl.String).is_in(self.selected))
 
     @property
     def color_by(self) -> str | pl.Expr | None:
@@ -104,11 +110,16 @@ class Viewer(anywidget.AnyWidget):
     def color_by(self, color_by: str | pl.Expr | None) -> None:
         self._color_by = color_by
         if color_by is None:
-            self._colors = []
+            self._colors = {}
             self._legend = None
             return
-        values = self._drawn.select(color_by).to_series()
-        self._colors, items = colors_of(values)
+        is_drawn = pl.col("id").cast(pl.String).is_in(self._ids["id"].implode())
+        rows = self._properties.lazy().filter(is_drawn)
+        if isinstance(color_by, str):
+            color_by = pl.col(color_by)
+        ids, values = rows.select(pl.col("id").cast(pl.String).alias("_id"), color_by).collect()
+        colors, items = colors_of(values)
+        self._colors = {id: color for id, color in zip(ids, colors, strict=True) if color}
         self._legend = {"title": values.name, "items": items}
 
 

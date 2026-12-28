@@ -23,7 +23,7 @@ const viewer = await Viewer.create(document.querySelector("div"), {
   center: [160_071.5, 384_156.5, 18.6],
   geoidHeight: 43.9,
 });
-viewer.addModel({ positions, triangleCounts, colors, ids, matrix });
+await viewer.addGlb(glb);
 viewer.on("select", (ids) => console.log(ids));
 
 await viewer.setMap(PDOK_MAP);
@@ -31,11 +31,16 @@ await viewer.setTerrain(MAPTERHORN);
 await viewer.addTiles(PDOK_3D_BUILDINGS);
 ```
 
-In a [marimo](https://marimo.io) notebook, with a [BimDataFrame](https://github.com/bedrock-engineer/bimpolars) that knows where it is:
+Without a file, `viewer.addModel({ parts })` takes plain arrays as three.js has them: each part has an `id`, `positions`, and optionally `indices`, a `color` and a `matrix`.
+
+In a [marimo](https://marimo.io) notebook, with a polars DataFrame that has the columns `id` and `mesh`, such as from [bimpolars](https://github.com/bedrock-engineer/bimpolars), or with a glb:
 
 ```python
-viewer = mo.ui.anywidget(kijkdoos.Viewer(bimdf, color_by="class"))
+viewer = mo.ui.anywidget(kijkdoos.Viewer(elements, color_by="class"))
+viewer = mo.ui.anywidget(kijkdoos.Viewer("model.glb", crs="EPSG:7415"))
 ```
+
+A glb has no CRS and no ids of its own. Its x, y and z are metres to the east, up, and to the south, and the names of its nodes are the ids.
 
 `viewer.selection` has the rows of the elements you click.
 

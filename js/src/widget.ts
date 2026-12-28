@@ -7,10 +7,11 @@ import css from "./widget.css?inline";
 
 /** What the Python widget sends; see python/src/kijkdoos/viewer.py. */
 interface Traits {
-  /** Gzipped: triangles per element (uint32), positions (float32) and colors (uint8). */
-  _geometry: DataView;
-  _ids: string[];
+  /** Gzipped. */
+  _glb: DataView;
   _scene: {
+    /** From the glb, with z up, to the viewer's CRS. */
+    matrix: number[];
     crs: Crs;
     center: Point;
     geoidHeight: number;
@@ -19,8 +20,8 @@ interface Traits {
     /** The outline of the model, to leave the building itself out of the 3D BAG. */
     buildings: Polygon | null;
   };
-  /** One color per element, or none for the elements' own colors. */
-  _colors: (string | null)[];
+  /** Colors by id. The other elements have their own colors. */
+  _colors: Record<string, string>;
   _legend: { title: string; items: [label: string, color: string][] } | null;
   selected: string[];
   height: number;
@@ -28,18 +29,11 @@ interface Traits {
 
 const MAPS = { pdok: PDOK_MAP, openstreetmap: OPENSTREETMAP };
 
-async function unpack(geometry: DataView, elements: number) {
-  const stream = new Blob([geometry as DataView<ArrayBuffer>])
+async function unzip(bytes: DataView): Promise<ArrayBuffer> {
+  const stream = new Blob([bytes as DataView<ArrayBuffer>])
     .stream()
     .pipeThrough(new DecompressionStream("gzip"));
-  const bytes = await new Response(stream).arrayBuffer();
-  const triangleCounts = new Uint32Array(bytes, 0, elements);
-  const triangles = triangleCounts.reduce((sum, count) => sum + count, 0);
-  return {
-    triangleCounts,
-    positions: new Float32Array(bytes, 4 * elements, 9 * triangles),
-    colors: new Uint8Array(bytes, 4 * elements + 36 * triangles),
-  };
+  return new Response(stream).arrayBuffer();
 }
 
 function add<K extends keyof HTMLElementTagNameMap>(
@@ -68,9 +62,8 @@ async function render({ model, el }: RenderProps<Traits>): Promise<() => void> {
   setHeight();
 
   const scene = model.get("_scene");
-  const ids = model.get("_ids");
   const viewer = await Viewer.create(canvas, scene);
-  viewer.addModel({ ids, ...(await unpack(model.get("_geometry"), ids.length)) });
+  await viewer.addGlb(await unzip(model.get("_glb")), scene.matrix);
   viewer.view("building");
 
   for (const name of ["building", "below", "area"] satisfies ViewName[]) {
@@ -96,7 +89,7 @@ async function render({ model, el }: RenderProps<Traits>): Promise<() => void> {
 
   const setColors = () => {
     const colors = model.get("_colors");
-    viewer.colorBy(colors.length ? (_, i) => colors[i] ?? undefined : undefined);
+    viewer.colorBy((id) => colors[id]);
   };
   const setLegend = () => {
     const content = model.get("_legend");
