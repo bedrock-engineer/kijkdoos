@@ -8,3 +8,4 @@ The look is Speckle's: light from a photo, one sun, soft shading in corners, and
 - Tiles are decoded without web workers. In a bundle of one file a worker can't load, and Giro3D then waits for the map forever without an error.
 - The shadow map is redrawn only when asked. Terrain that changes shape after that gets false stripes, so `elevation-loaded` asks for it.
 - The lines and the shading fade with distance, or a neighbourhood far away turns black.
+- Terrain tiles are read through a `VideoFrame`, not a canvas: Brave changes some pixels of a canvas that is read, and that gives spikes of 256 m. Check terrain changes in Brave too.
