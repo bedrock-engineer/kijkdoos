@@ -22,7 +22,7 @@ Repository = "https://github.com/bedrock-engineer/kijkdoos"
 dev = ["bimpolars[ifc]", "marimo>=0.25", "mypy>=1.14", "pytest>=8.3", "ruff>=0.9"]
 
 [tool.uv.sources]
-bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "77d8738b8854d1230897e101871e52826df06f8d" }
+bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "4ee8ce3eec6fa65e3fd2a3b7bf9221bbe0dacfcd" }
 
 [build-system]
 requires = ["hatchling"]

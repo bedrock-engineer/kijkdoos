@@ -3,7 +3,7 @@
 # dependencies = ["bimpolars[ifc]", "kijkdoos", "shapely"]
 #
 # [tool.uv.sources]
-# bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "77d8738b8854d1230897e101871e52826df06f8d" }
+# bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "4ee8ce3eec6fa65e3fd2a3b7bf9221bbe0dacfcd" }
 # kijkdoos = { path = "../../python" }
 # ///
 """Writes the example's data into public/: `uv run example/sixty5.py`.
