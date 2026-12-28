@@ -1,21 +1,27 @@
-# TODO: name
+# kijkdoos
 
-TODO: what this repo is and who uses it, in one or two sentences.
-
-## New repo from the template
-
-Replace every `TODO`, uncomment what the repo needs in `.gitattributes` and `.gitignore`, delete `LICENSE` and its mention in the README for client work, remove the README sections that have nothing to say yet, then delete this section.
+A 3D viewer for georeferenced geometry and its properties, for web pages and, later, marimo notebooks. `js/` is the npm package `@bedrock-engineer/kijkdoos`, on Giro3D and three.js; `js/example/` is a page with the building Sixty5.
 
 ## Checks
 
-These pass on every commit:
+These pass on every commit, in `js/`:
 
 ```sh
-TODO: build, test, lint, format
+pnpm build
+pnpm typecheck
+pnpm test
+pnpm lint
+pnpm format:check
 ```
 
 ## Rules
 
 - Use the terms in [GLOSSARY.md](GLOSSARY.md) in code, docs and commits, and add a term there only once its meaning is settled.
 - Keep the README and this file concise: a line goes in when a reader needs it and can't see it in the code.
+- Check a change you can see with a screenshot of the example. Unit tests are for logic.
+- Compare buildings with their footprints on the map after a change to coordinates: in the example, the PSV stadium stands south of the railway.
 - Rules for one area go in `docs/agents/<area>.md`, with a line here that says when to read it.
+
+## Docs
+
+- [The look and Giro3D](docs/agents/look.md): read it before you change the light, the lines, the shading, or how the map is drawn.
