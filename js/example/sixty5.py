@@ -5,7 +5,7 @@
 # [tool.uv.sources]
 # bimpolars = { git = "https://github.com/bedrock-engineer/bimpolars", rev = "8d58a51d434580ee6eeb3a2dd701cdc071b52495" }
 # ///
-"""Writes the example's data: `uv run example/sixty5.py` makes public/sixty5.json and .bin.
+"""Writes the example's data into public/: `uv run example/sixty5.py`.
 
 The model is the structure of Sixty5, a building at Strijp-S in Eindhoven.
 """
@@ -16,8 +16,11 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pyproj
 import shapely
-from bimpolars import data, read_ifc
+from bimpolars import data, read_ifc, simple_features
+from bimpolars.geobim import georeferenced_bim_crs, set_crs, with_geog
+from bimpolars.geometry import geometries
 from bimpolars.gltf import EXCLUDED_CLASSES, _geometry
 
 # Sixty5's place in RD New and NAP, as its architects gave it, and NLGEO2018's height there
@@ -25,7 +28,8 @@ ORIGIN = [160_071.5, 384_156.5, 18.625]
 ANGLE = math.atan2(-0.7700680491484481, 0.6379617540893054)
 GEOID_HEIGHT = 43.919
 
-elements = read_ifc(data.fetch(data.SIXTY5_STRUCTURAL)).frame
+model = read_ifc(data.fetch(data.SIXTY5_STRUCTURAL))
+elements = model.frame
 storeys = elements.filter(pl.col("class") == "IfcBuildingStorey").select(
     container="id", storey="name", level="elevation"
 )
@@ -66,3 +70,31 @@ out.mkdir(exist_ok=True)
         }
     )
 )
+
+# The footprints in longitude and latitude, for the map beside the viewer
+pyproj.network.set_network_enabled(True)  # downloads the grids from RD New to WGS 84
+crs = georeferenced_bim_crs("EPSG:7415", *ORIGIN, math.degrees(ANGLE), unit=model, name="Sixty5")
+geog = with_geog(simple_features(set_crs(model, crs))).frame
+geog = elements.select("id", "storey").join(geog.select("id", "geog"), on="id")
+shapes = shapely.set_precision(shapely.force_2d(geometries(geog["geog"])), 1e-8)
+
+
+def feature(shape: shapely.Geometry, **properties: str | None) -> dict:
+    return {
+        "type": "Feature",
+        "properties": properties,
+        "geometry": shapely.geometry.mapping(shape),
+    }
+
+
+footprints = [
+    feature(shape, **row)
+    for row, shape in zip(geog.select("id", "storey").to_dicts(), shapes, strict=True)
+    if not shape.is_empty
+]
+for name, features in {
+    "footprints": footprints,
+    "outline": [feature(shapely.union_all(shapes))],
+}.items():
+    collection = {"type": "FeatureCollection", "features": features}
+    (out / f"sixty5-{name}.geojson").write_text(json.dumps(collection))
