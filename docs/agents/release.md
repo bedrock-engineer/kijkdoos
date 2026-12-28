@@ -1,10 +1,15 @@
 # Releases
 
-The npm and the PyPI package have their own versions. `just release js` and `just release py` tag the version on `main`, as `js-0.1.0` or `py-0.1.0`. The tag starts `release-js.yml` or `release-python.yml`, which publishes at once.
+The npm and the PyPI package have their own versions. On an up-to-date `main`:
 
-1. Change `version` in `js/package.json`, or run `uv version <version>` in `python/`, in a pull request.
-2. After the merge, on an up-to-date `main`: `just release js` or `just release py`. It runs the checks, shows what it publishes, and asks before it pushes the tag.
+```sh
+just release py patch  # or minor, major, or a version like 0.2.0
+just release js patch
+```
 
+It changes the version, runs the checks, shows what is new, and asks. Then it pushes a commit with the version and a tag like `py-0.1.0` to `main`. The tag starts `release-python.yml` or `release-js.yml`, which publishes at once.
+
+- Below 1.0, `patch` is for fixes, and `minor` for new features and for changes that break someone's code.
 - For a dry run on GitHub, run the workflow by hand: `gh workflow run release-js.yml` or `gh workflow run release-python.yml`. It builds and publishes nothing.
 - The Python package has the widget in it, so a change in `js/` needs a new version of both.
 - Pages that use the npm package bring their own three.js and Giro3D. The widget has them inside, so its licenses go into the wheel as `static/widget-licenses.md`, which `pnpm build:widget` writes.
