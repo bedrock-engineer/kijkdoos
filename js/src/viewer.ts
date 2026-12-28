@@ -200,11 +200,14 @@ export class Viewer {
   view(name: ViewName): void {
     const { offset, above } = VIEWS[name];
     const { middle, radius } = this.#frame();
-    this.camera.position
-      .set(...offset)
-      .multiplyScalar(radius)
-      .add(middle);
-    this.#controls.target.copy(middle).setZ(middle.z + above * radius);
+    const position = new THREE.Vector3(...offset).multiplyScalar(radius).add(middle);
+    this.lookFrom(position.toArray(), [middle.x, middle.y, middle.z + above * radius]);
+  }
+
+  /** Puts the camera at a position and turns it to a target, both in the viewer's CRS. */
+  lookFrom(position: Point, target: Point): void {
+    this.camera.position.set(...position);
+    this.#controls.target.set(...target);
     this.#controls.update();
     this.camera.updateMatrixWorld(true);
     this.instance.notifyChange(this.camera);

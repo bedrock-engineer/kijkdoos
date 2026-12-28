@@ -46,8 +46,15 @@ const viewer = await Viewer.create(find<HTMLDivElement>("viewer"), {
   geoidHeight,
 });
 await viewer.addGlb(glb, matrix);
-viewer.view("building");
+showBuilding();
+viewer.groundOpacity = find<HTMLInputElement>("opacity").valueAsNumber;
 find("loading").remove();
+
+/** From the west, above the roofs, with the piles in sight through the ground. */
+function showBuilding() {
+  const [x, y, z] = center;
+  viewer.lookFrom([x - 86, y - 19, z + 67], [x + 34, y + 19, z + 20]);
+}
 
 function attempt(what: string, loading: Promise<void>) {
   loading.catch((error: unknown) => {
@@ -91,7 +98,12 @@ find<HTMLSelectElement>("background").addEventListener("change", ({ target }) =>
 });
 
 find("views").addEventListener("click", ({ target }) => {
-  if (target instanceof HTMLButtonElement) {
+  if (!(target instanceof HTMLButtonElement)) {
+    return;
+  }
+  if (target.value === "building") {
+    showBuilding();
+  } else {
     viewer.view(target.value as ViewName);
   }
 });
