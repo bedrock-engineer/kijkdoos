@@ -31,13 +31,29 @@ await viewer.setTerrain(MAPTERHORN);
 await viewer.addTiles(PDOK_3D_BUILDINGS);
 ```
 
+In a [marimo](https://marimo.io) notebook, with a [BimDataFrame](https://github.com/bedrock-engineer/bimpolars) that knows where it is:
+
+```python
+viewer = mo.ui.anywidget(kijkdoos.Viewer(bimdf, color_by="class"))
+```
+
+`viewer.selection` has the rows of the elements you click.
+
 ## Installation
 
-It isn't on npm yet, and the widget for Python notebooks is still to come. To try the example with [Sixty5](https://github.com/bedrock-engineer/bimpolars), you need [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/):
+It isn't on npm or PyPI yet. To try it with the building Sixty5, you need [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/). The notebook:
 
 ```sh
 cd js
 pnpm install
+pnpm build:widget
+cd ../python
+uv run marimo edit examples/sixty5.py
+```
+
+The web page, in `js`:
+
+```sh
 uv run example/sixty5.py
 pnpm dev
 ```

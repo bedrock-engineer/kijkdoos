@@ -1,6 +1,6 @@
 # kijkdoos
 
-A 3D viewer for georeferenced geometry and its properties, for web pages and, later, marimo notebooks. `js/` is the npm package `@bedrock-engineer/kijkdoos`, on Giro3D and three.js; `js/example/` is a page with the building Sixty5, beside a MapLibre map of the footprints of what is selected. It is published at https://bedrock-engineer.github.io/kijkdoos/ on every push to `main`.
+A 3D viewer for georeferenced geometry and its properties, for web pages and marimo notebooks. `js/` is the npm package `@bedrock-engineer/kijkdoos`, on Giro3D and three.js; `js/example/` is a page with the building Sixty5, beside a MapLibre map of the footprints of what is selected. It is published at https://bedrock-engineer.github.io/kijkdoos/ on every push to `main`. `python/` is the package `kijkdoos`, an anywidget around the viewer that takes a BimDataFrame; its browser side is `js/src/widget.ts`.
 
 ## Checks
 
@@ -12,6 +12,15 @@ pnpm typecheck
 pnpm test
 pnpm lint
 pnpm format:check
+```
+
+And these in `python/`, after `pnpm build:widget` in `js/`:
+
+```sh
+uv run ruff check
+uv run ruff format --check
+uv run mypy
+uv run pytest
 ```
 
 ## Rules

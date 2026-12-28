@@ -34,6 +34,7 @@
     "dev": "vite example",
     "build": "vite build && tsc -p tsconfig.build.json",
     "build:example": "vite build example --base ./",
+    "build:widget": "vite build --config vite.widget.config.ts",
     "typecheck": "tsc",
     "test": "vitest run",
     "lint": "oxlint",
@@ -48,6 +49,7 @@
     "three": "~0.186.0"
   },
   "devDependencies": {
+    "@anywidget/types": "^0.4.0",
     "@types/geojson": "^7946.0.16",
     "@types/three": "~0.186.0",
     "maplibre-gl": "~6.23.1",

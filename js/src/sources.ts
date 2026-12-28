@@ -32,6 +32,12 @@ export const PDOK_AERIAL: MapSource = {
   attribution: "Aerial photo: Beeldmateriaal Nederland / PDOK (CC BY 4.0)",
 };
 
+export const OPENSTREETMAP: MapSource = {
+  url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  maxZoom: 19,
+  attribution: "Map: © OpenStreetMap contributors",
+};
+
 export const MAPTERHORN: TerrainSource = {
   url: "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",
   tileSize: 512,

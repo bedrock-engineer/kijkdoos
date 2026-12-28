@@ -27,3 +27,27 @@ jobs:
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm format:check
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: js/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: js/pnpm-lock.yaml
+      - uses: astral-sh/setup-uv@v6
+      - run: pnpm install --frozen-lockfile && pnpm build:widget
+        working-directory: js
+      - run: uv sync --locked
+        working-directory: python
+      - run: uv run ruff check && uv run ruff format --check
+        working-directory: python
+      - run: uv run mypy
+        working-directory: python
+      - run: uv run pytest
+        working-directory: python
