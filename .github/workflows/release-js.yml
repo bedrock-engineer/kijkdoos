@@ -1,7 +1,8 @@
 name: Release JavaScript
 
-# A tag js-<version> publishes that version of the package `@bedrock-engineer/kijkdoos` to npm. Run
-# it by hand for a dry run: that builds and checks the package, and publishes nothing.
+# A tag js-<version> puts that version of the package `@bedrock-engineer/kijkdoos` in npm's staging
+# area, and a maintainer approves it there. Run it by hand for a dry run: that builds and checks the
+# package, and stages nothing.
 on:
   push:
     tags: ["js-*"]
@@ -43,8 +44,8 @@ jobs:
           name: dist
           path: dist/*.tgz
 
-  # npm trusts this workflow in the environment npm, so there is no token
-  publish:
+  # npm trusts this workflow in the environment npm, so there is no token. It may only stage.
+  stage:
     if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
@@ -57,17 +58,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          check-latest: true # npm stage needs npm 11.15
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist/
-      - name: Publish, unless it is there already, as the first version is
+      - name: Stage, unless it is published already
         run: |
           package="@bedrock-engineer/kijkdoos@${GITHUB_REF_NAME#js-}"
-          [ -n "$(npm view "$package" version 2> /dev/null)" ] || npm publish ./dist/*.tgz
+          [ -n "$(npm view "$package" version 2> /dev/null)" ] || npm stage publish ./dist/*.tgz
 
   github-release:
-    needs: publish
+    needs: stage
     runs-on: ubuntu-latest
     permissions:
       contents: write

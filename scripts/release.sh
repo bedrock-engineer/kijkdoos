@@ -1,5 +1,5 @@
 # Bumps the version on main, runs the checks, and after a yes commits, tags and pushes it. The tag
-# makes GitHub publish it.
+# makes GitHub publish it, on npm after a maintainer's approval.
 set -eu
 
 stop() {
@@ -76,4 +76,7 @@ git push --atomic origin main "refs/tags/$tag" || {
   stop "GitHub didn't take it, so nothing is published"
 }
 trap - EXIT
-echo "GitHub publishes it now: https://github.com/bedrock-engineer/kijkdoos/actions/workflows/$workflow"
+echo "GitHub works on it now: https://github.com/bedrock-engineer/kijkdoos/actions/workflows/$workflow"
+if [ "$1" = js ]; then
+  echo "Then approve it under Staged Packages on https://www.npmjs.com"
+fi
