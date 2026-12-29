@@ -86,6 +86,12 @@ export class Model {
     this.#paint();
   }
 
+  /** Shows only the elements that `isShown` is true for, or all of them without it. */
+  filter(isShown?: (id: string) => boolean): void {
+    const shown = this.ids.map((id) => isShown?.(id) ?? true);
+    this.#parts.forEach(({ element }, part) => this.mesh.showPart(part, shown[element]));
+  }
+
   /** The id of the element that the ray hits first, and how far away. */
   pick(ray: THREE.Raycaster): { id: string; distance: number } | undefined {
     const [hit] = ray.intersectObject(this.mesh, false);

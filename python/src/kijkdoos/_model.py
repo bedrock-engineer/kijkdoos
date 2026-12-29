@@ -53,7 +53,7 @@ def from_file(glb: bytes | str | Path) -> Glb:
 
 
 def outline(corners: npt.NDArray[np.float64]) -> list[list[float]]:
-    """The outline of a model seen from above: that of the boxes around its elements."""
+    """The outline of elements seen from above: that of the boxes around its elements."""
     boxes = shapely.convex_hull(shapely.multipoints(corners[:, :, :2]))
     parts = shapely.get_parts(shapely.union_all(shapely.buffer(boxes, 0.05)))
     largest = parts[np.argmax(shapely.area(parts))].simplify(0.1)

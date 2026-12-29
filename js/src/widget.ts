@@ -17,13 +17,19 @@ interface Traits {
     geoidHeight: number;
     map: "pdok" | "openstreetmap" | null;
     terrain: boolean;
-    /** The outline of the model, to leave the building itself out of the 3D BAG. */
-    buildings: Polygon | null;
+    /** The outline of what stands in place of the buildings of the 3D BAG. */
+    outline: Polygon | null;
+    /** Whether the 3D BAG is there, and PROJ knows how high it is. */
+    has_buildings: boolean;
   };
   /** Colors by id. The other elements have their own colors. */
   _colors: Record<string, string>;
+  /** The ids of the elements that aren't shown. */
+  _hidden: string[];
   _legend: { title: string; items: [label: string, color: string][] } | null;
   selected: string[];
+  buildings: boolean;
+  ground_opacity: number;
   height: number;
 }
 
@@ -83,9 +89,21 @@ async function render({ model, el }: RenderProps<Traits>): Promise<() => void> {
   if (scene.terrain) {
     void attempt("The terrain", viewer.setTerrain(MAPTERHORN));
   }
-  if (scene.buildings) {
-    void attempt("The 3D BAG", viewer.addTiles(PDOK_3D_BUILDINGS, scene.buildings));
-  }
+  let tiles: Promise<void> | undefined;
+  const setBuildings = () => {
+    const shown = model.get("buildings") && scene.has_buildings;
+    if (shown && !tiles) {
+      tiles = viewer.addTiles(PDOK_3D_BUILDINGS, scene.outline ?? undefined);
+      void attempt("The 3D BAG", tiles.then(setBuildings));
+    } else {
+      viewer.showTiles(PDOK_3D_BUILDINGS, shown);
+    }
+  };
+  const setGround = () => (viewer.groundOpacity = model.get("ground_opacity"));
+  const setHidden = () => {
+    const hidden = new Set(model.get("_hidden"));
+    viewer.filter((id) => !hidden.has(id));
+  };
 
   const setColors = () => {
     const colors = model.get("_colors");
@@ -105,6 +123,9 @@ async function render({ model, el }: RenderProps<Traits>): Promise<() => void> {
     }
   };
   const setSelected = () => viewer.select(model.get("selected"));
+  setBuildings();
+  setGround();
+  setHidden();
   setColors();
   setLegend();
   setSelected();
@@ -115,6 +136,9 @@ async function render({ model, el }: RenderProps<Traits>): Promise<() => void> {
   });
   const listeners = [
     ["change:height", setHeight],
+    ["change:buildings", setBuildings],
+    ["change:ground_opacity", setGround],
+    ["change:_hidden", setHidden],
     ["change:_colors", setColors],
     ["change:_legend", setLegend],
     ["change:selected", setSelected],

@@ -5,6 +5,8 @@ import type { Part } from "./model";
 // empty is work for nothing: a box has 12 triangles.
 const BLOCK = 16;
 const WIDTH = 4096;
+/** Makes every triangle a point, which isn't drawn. */
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /**
  * For the vertex shader of whatever draws a `PartsMesh`. The corners of its shapes are in a
@@ -50,8 +52,8 @@ export class PartsMesh extends THREE.InstancedMesh<
   readonly bounds: THREE.Box3;
 
   #corners: THREE.DataTexture;
-  /** Per part: its shape, its place in the mesh, and its blocks. */
-  #parts: { shape: Shape; matrix: THREE.Matrix4; first: number; end: number }[];
+  /** Per part: its shape, its place in the mesh, its blocks, and whether it is drawn. */
+  #parts: { shape: Shape; matrix: THREE.Matrix4; first: number; end: number; shown: boolean }[];
 
   constructor(parts: PlacedPart[], material: THREE.MeshStandardMaterial) {
     const { shapes, data } = collect(parts);
@@ -60,7 +62,7 @@ export class PartsMesh extends THREE.InstancedMesh<
       const shape = shapes.get(part.positions)!.get(part.indices)!;
       const first = blocks;
       blocks += Math.ceil(shape.count / 3 / BLOCK);
-      return { shape, matrix: part.matrix.clone(), first, end: blocks };
+      return { shape, matrix: part.matrix.clone(), first, end: blocks, shown: true };
     });
 
     // three.js wants positions and normals, but the shader makes them from the corners
@@ -122,6 +124,18 @@ export class PartsMesh extends THREE.InstancedMesh<
     }
   }
 
+  showPart(part: number, shown: boolean): void {
+    const { matrix, first, end, shown: before } = this.#parts[part];
+    if (shown === before) {
+      return;
+    }
+    this.#parts[part].shown = shown;
+    for (let i = first; i < end; i++) {
+      this.setMatrixAt(i, shown ? matrix : NOWHERE); // for every material that draws the mesh
+    }
+    this.instanceMatrix.needsUpdate = true;
+  }
+
   /** The look draws with materials of its own, which need the corners of the mesh they draw. */
   override onBeforeRender = (
     ...[, , , , material]: Parameters<THREE.Object3D["onBeforeRender"]>
@@ -140,7 +154,10 @@ export class PartsMesh extends THREE.InstancedMesh<
       new THREE.InterleavedBufferAttribute(corners, 3, 0),
     );
     const mesh = new THREE.Mesh(geometry, this.material);
-    this.#parts.forEach(({ shape, matrix }, instanceId) => {
+    this.#parts.forEach(({ shape, matrix, shown }, instanceId) => {
+      if (!shown) {
+        return;
+      }
       geometry.setDrawRange(shape.first, shape.count);
       geometry.boundingSphere = shape.sphere;
       mesh.matrixWorld.multiplyMatrices(this.matrixWorld, matrix);
