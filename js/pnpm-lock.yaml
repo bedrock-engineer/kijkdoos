@@ -11,9 +11,6 @@ importers:
       '@giro3d/giro3d':
         specifier: 3.1.0
         version: 3.1.0(ol@10.10.0)(proj4@2.19.10)(three@0.186.1)
-      '@pmndrs/assets':
-        specifier: 1.7.0
-        version: 1.7.0
       '@types/three':
         specifier: ~0.186.0
         version: 0.186.0
@@ -368,9 +365,6 @@ packages:
 
   '@petamoriken/float16@3.9.3':
     resolution: {integrity: sha512-8awtpHXCx/bNpFt4mt2xdkgtgVvKqty8VbjHI/WWWQuEw+KLzFot3f4+LkQY9YmOtq7A5GdOnqoIC8Pdygjk2g==}
-
-  '@pmndrs/assets@1.7.0':
-    resolution: {integrity: sha512-zHmKNS+3Jvu9K3zJBQfYQKT9Pn9IQt8s0q/eJC3CXKpWpyg6IBa+ivN9NgDn+fDT2AVjUh2YRZ//GXUueuAdCg==}
 
   '@rolldown/binding-android-arm-eabi@1.6.0':
     resolution: {integrity: sha512-YMjMgmqf/nk+tzo2uKPmggduG4Ep9PU55Q9neFpo1b22ptLEl0+Ojww4pPh9uFaI7En7ylfX/RUh9WU6RBGq6w==}
@@ -1319,8 +1313,6 @@ snapshots:
     optional: true
 
   '@petamoriken/float16@3.9.3': {}
-
-  '@pmndrs/assets@1.7.0': {}
 
   '@rolldown/binding-android-arm-eabi@1.6.0':
     optional: true
