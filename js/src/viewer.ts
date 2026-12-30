@@ -13,7 +13,6 @@ import XYZ from "ol/source/XYZ.js";
 import * as THREE from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { ecefToCrs, toLonLat, type Crs, type Point } from "./crs";
-import { PHOTO_INTENSITY, photoLight, withoutAmbientLight } from "./look/light";
 import { Look } from "./look/look";
 import { readGlb } from "./glb";
 import { Model, type ModelData } from "./model";
@@ -63,7 +62,7 @@ export class Viewer {
   #credits = new Map<string, string>();
   #controls: MapControls;
   #look: Look;
-  #sun = new THREE.DirectionalLight(0xffffff, 1.25);
+  #sun = new THREE.DirectionalLight(0xffffff, 1.6);
   #bounds = new THREE.Box3();
   #groundOpacity = 1;
   #selected: string[] = [];
@@ -98,8 +97,8 @@ export class Viewer {
     const { renderer, view, domElement } = this.instance;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    // Bright, with weak light: Giro3D's map skips the tone mapping, so it needs the weak light
-    renderer.toneMappingExposure = 2;
+    // Only for the models: Giro3D's map skips the tone mapping
+    renderer.toneMappingExposure = 1.5;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.VSMShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -270,14 +269,12 @@ export class Viewer {
       hideWithin ? this.#footprintsIn(hideWithin) : [],
     ]);
     const toCrs = ecefToCrs(crs, center, geoidHeight);
-    const material = withoutAmbientLight(
-      new THREE.MeshStandardMaterial({
-        color: 0xd8d6d1,
-        roughness: 0.8,
-        side: THREE.DoubleSide,
-        flatShading: true,
-      }),
-    );
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xd8d6d1,
+      roughness: 0.8,
+      side: THREE.DoubleSide,
+      flatShading: true,
+    });
     const url = URL.createObjectURL(new Blob([JSON.stringify(tileset)]));
     const entity = new Tiles3D({ url, errorTarget: 16 });
     entity.object3d.matrixAutoUpdate = false;
@@ -313,7 +310,6 @@ export class Viewer {
     this.#look.dispose();
     this.#controls.dispose();
     this.models.forEach((model) => model.dispose());
-    this.instance.scene.environment?.dispose();
     this.instance.dispose();
   }
 
@@ -322,9 +318,10 @@ export class Viewer {
     const { renderer, scene } = instance;
     await instance.add(this.#map);
     this.#levelMap();
-    scene.environment = await photoLight(renderer);
-    scene.environmentIntensity = PHOTO_INTENSITY;
-    scene.add(new THREE.AmbientLight(0xffffff, 1.9)); // for the map, which has no photo light
+    // Ambient light, a bit stronger from above, or walls without sun are black
+    const ambient = new THREE.HemisphereLight(0xffffff, 0x333333, 1.63);
+    ambient.position.set(0, 0, 1);
+    scene.add(ambient);
     this.#sun.castShadow = true;
     this.#sun.shadow.mapSize.set(4096, 4096);
     this.#sun.shadow.bias = -0.0005;

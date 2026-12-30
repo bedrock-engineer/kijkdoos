@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { withoutAmbientLight } from "./look/light";
 import { PartsMesh } from "./parts-mesh";
 
 /** Triangles of one color, as three.js has them. The parts with the same id are one element. */
@@ -66,9 +65,7 @@ export class Model {
     this.#parts = placed.map(({ element, color }) => ({ element, color }));
     this.mesh = new PartsMesh(
       placed,
-      withoutAmbientLight(
-        new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }),
-      ),
+      new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }),
     );
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.bounds = this.mesh.bounds;

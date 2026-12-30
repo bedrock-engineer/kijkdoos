@@ -1,9 +1,9 @@
 # The look and Giro3D
 
-The look is Speckle's: light from a photo, one sun, soft shading in corners, and thin dark lines. The lines are what people like most.
+The look is close to Speckle's: one sun, ambient light, soft shading in corners, and thin dark lines. The lines are what people like most.
 
 - `js/src/look/speckle-*.ts` are Speckle's shaders, unchanged. `look.ts` wraps them, so that they stay easy to compare with Speckle's.
-- Giro3D's map ignores the photo light and the tone mapping. So the exposure is high and the lights are weak, and an ambient light is there for the map only (`withoutAmbientLight` keeps it off everything else). Change one of them and you have to balance them all.
+- Giro3D's map ignores the tone mapping. So the strength of the sun and the ambient light together sets how bright the map is, and the exposure then sets the models. Speckle's viewer lights with a photo instead of ambient light. That only shows on shiny and metal things, and everything here is matt.
 - `THREE.ColorManagement` is off, as in Speckle's viewer. That holds for the whole page.
 - Tiles are decoded without web workers. In a bundle of one file a worker can't load, and Giro3D then waits for the map forever without an error.
 - The shadow map is redrawn only when asked. Terrain that changes shape after that gets false stripes, so `elevation-loaded` asks for it.
