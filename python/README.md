@@ -32,6 +32,8 @@ viewer = mo.ui.anywidget(kijkdoos.Viewer(elements, color_by="class"))
 
 In another cell, `viewer.selection` has the rows of the elements you click. Shift-click selects several.
 
+Soil and piles are below the ground. `Viewer(soil, ground_opacity=0, replaces_buildings=False)` leaves the ground out and keeps the buildings that stand on the soil. `viewer.widget.filter = pl.col("class") != "Sand"` hides elements, and `colors` sets the color of each value of `color_by`.
+
 [Source, example and more on GitHub](https://github.com/bedrock-engineer/kijkdoos)
 
 ---

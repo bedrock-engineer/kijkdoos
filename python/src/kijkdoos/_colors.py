@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 import numpy as np
 import polars as pl
 
@@ -18,26 +21,32 @@ LONGEST = 40
 Legend = list[tuple[str, str]]
 
 
-def colors_of(values: pl.Series) -> tuple[list[str | None], Legend]:
+def colors_of(
+    values: pl.Series, colors: Mapping[Any, str] | None = None
+) -> tuple[list[str | None], Legend]:
     """A color for each value, and the legend. Missing values have no color.
 
-    Up to ten values get distinct colors. More get a ramp: numbers by their size, and other
-    values in alphabetical order.
+    With ``colors`` the values that are in it have those, and the others none. Without it, up to
+    ten values get distinct colors. More get a ramp: numbers by their size, and other values in
+    alphabetical order.
     """
     known = values.drop_nulls().unique().sort()
     if known.dtype == pl.Categorical or isinstance(known.dtype, pl.Enum):
         known = values.drop_nulls().cast(pl.String).unique().sort()
         values = values.cast(pl.String)
-    if len(known) <= len(DISTINCT):
+    if colors is not None:
+        present = set(known)
+        by_value = {value: color for value, color in colors.items() if value in present}
+    elif len(known) <= len(DISTINCT):
         by_value = dict(zip(known, DISTINCT, strict=False))
     elif known.dtype.is_numeric():
         low, high = float(known.min()), float(known.max())  # type: ignore[arg-type]
-        colors = [
+        ramp = [
             None if value is None else _ramp((float(value) - low) / (high - low))
             for value in values
         ]
         steps = np.linspace(0, 1, 5)
-        return colors, [(f"{low + step * (high - low):.4g}", _ramp(step)) for step in steps]
+        return ramp, [(f"{low + step * (high - low):.4g}", _ramp(step)) for step in steps]
     else:
         by_value = {value: _ramp(i / (len(known) - 1)) for i, value in enumerate(known)}
     legend = [(str(value), color) for value, color in by_value.items()]

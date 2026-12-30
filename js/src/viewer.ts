@@ -153,6 +153,7 @@ export class Viewer {
   /** How solid the ground is, from 0 to 1. From below it is never more than 0.5. */
   set groundOpacity(opacity: number) {
     this.#groundOpacity = opacity;
+    this.#map.visible = opacity > 0; // or it hides the lines of what is below it
     this.instance.notifyChange(this.#map);
   }
 
@@ -195,6 +196,12 @@ export class Viewer {
   colorBy(color?: Parameters<Model["colorBy"]>[0]): void {
     this.models.forEach((model) => model.colorBy(color));
     this.#redraw();
+  }
+
+  /** Shows only some elements of every model; see `Model.filter`. */
+  filter(isShown?: Parameters<Model["filter"]>[0]): void {
+    this.models.forEach((model) => model.filter(isShown));
+    this.#redraw(true);
   }
 
   view(name: ViewName): void {

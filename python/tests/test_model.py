@@ -79,6 +79,25 @@ def test_a_dataframe_brings_its_place_and_its_rows() -> None:
     assert viewer.selection.equals(RD_NEW.filter(pl.col("id") == "same"))
 
 
+def test_a_filter_and_colors_can_change() -> None:
+    viewer = Viewer(RD_NEW, buildings=False, filter=pl.col("id") == "slab")
+    assert viewer._hidden == ["same"]
+    viewer.color_by, viewer.colors = "id", {"same": "#ff0000"}
+    assert viewer._colors == {"same": "#ff0000"}
+    viewer.filter = None
+    assert viewer._hidden == []
+
+
+def test_only_some_elements_replace_buildings() -> None:
+    def outline(replaces_buildings: bool | pl.Expr) -> Any:
+        return Viewer(RD_NEW, replaces_buildings=replaces_buildings)._scene["outline"]
+
+    slab, same = (np.array(outline(pl.col("id") == id)[0])[:, 0] for id in ("slab", "same"))
+    assert same.min() - slab.min() == pytest.approx(5, abs=0.01)
+    assert outline(True) is not None
+    assert outline(False) is None
+
+
 def test_a_glb_takes_a_crs_and_properties(tmp_path: Path) -> None:
     file = tmp_path / "model.glb"
     file.write_bytes(to_glb(RD_NEW))

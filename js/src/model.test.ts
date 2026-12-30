@@ -1,4 +1,4 @@
-import { Box3, Color, Raycaster, Vector3 } from "three";
+import { Box3, Color, Matrix4, Raycaster, Vector3 } from "three";
 import { expect, test } from "vitest";
 import { readGlb } from "./glb";
 import { Model } from "./model";
@@ -55,6 +55,28 @@ test("parts that share a shape are drawn from one copy, each at its own place", 
   expect(model.pick(above(0.5, 1.5))).toEqual({ id: "a", distance: 100 });
   expect(model.pick(above(8.5, 0.5))).toEqual({ id: "b", distance: 100 });
   expect(model.pick(above(5, 0.5))).toBeUndefined();
+});
+
+test("an element that is filtered out isn't drawn or picked", () => {
+  const model = new Model({
+    parts: [
+      { id: "a", ...RECTANGLE },
+      { id: "b", ...RECTANGLE, matrix: TURNED },
+    ],
+  });
+  const matrixAt = (i: number) => {
+    const matrix = new Matrix4();
+    model.mesh.getMatrixAt(i, matrix);
+    return matrix;
+  };
+  const before = matrixAt(0);
+  model.filter((id) => id !== "a");
+  expect(matrixAt(0).determinant()).toBe(0);
+  expect(model.pick(above(0.5, 1.5))).toBeUndefined();
+  expect(model.pick(above(8.5, 0.5))?.id).toBe("b");
+  model.filter();
+  expect(matrixAt(0)).toEqual(before);
+  expect(model.pick(above(0.5, 1.5))?.id).toBe("a");
 });
 
 test("a shape with many triangles is drawn in blocks", () => {
