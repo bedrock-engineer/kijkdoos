@@ -77,6 +77,7 @@ export class ModelControls extends OrbitControls {
     this.#stop();
     this.object.position.set(...position);
     this.target.set(...target);
+    this.maxDistance = Infinity;
     this.update();
   }
 
@@ -119,7 +120,6 @@ export class ModelControls extends OrbitControls {
 
   #press(event: PointerEvent): void {
     this.#stop();
-    this.maxDistance = this.#viewer.maxDistance; // for two fingers
     const hit = this.#viewer.pick(event);
     if (!event.isPrimary || event.button || event.shiftKey || event.ctrlKey || event.metaKey) {
       this.#moveTarget(this.#stepDistance(hit)); // three.js slides or zooms
@@ -254,8 +254,11 @@ export class ModelControls extends OrbitControls {
 
   /** Puts the target straight in front of the camera, which doesn't change the view. */
   #moveTarget(distance: number): void {
-    this.target
-      .copy(this.object.position)
-      .addScaledVector(this.#forward(), Math.max(distance, NEAREST));
+    const { position } = this.object;
+    const ahead = Math.max(distance, NEAREST);
+    this.target.copy(position).addScaledVector(this.#forward(), ahead);
+    // How far two fingers can zoom out from here
+    const room = this.#viewer.maxDistance - position.distanceTo(this.#viewer.sphere.center);
+    this.maxDistance = ahead + Math.max(0, room);
   }
 }
