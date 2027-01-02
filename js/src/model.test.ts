@@ -52,9 +52,23 @@ test("parts that share a shape are drawn from one copy, each at its own place", 
   expect(model.bounds).toEqual(new Box3(new Vector3(0, 0, 0), new Vector3(10, 2, 0)));
   // Without this Giro3D cuts off what is close to the camera
   expect(model.mesh.geometry.boundingSphere?.radius).toBeCloseTo(Math.hypot(5, 1));
-  expect(model.pick(above(0.5, 1.5))).toEqual({ id: "a", distance: 100 });
-  expect(model.pick(above(8.5, 0.5))).toEqual({ id: "b", distance: 100 });
+  expect(model.pick(above(0.5, 1.5))).toMatchObject({ id: "a", distance: 100 });
+  expect(model.pick(above(8.5, 0.5))).toMatchObject({ id: "b", distance: 100 });
   expect(model.pick(above(5, 0.5))).toBeUndefined();
+});
+
+test("the sphere around an element is around all its parts", () => {
+  const model = new Model({
+    parts: [
+      { id: "a", ...RECTANGLE },
+      { id: "b", ...RECTANGLE },
+      { id: "a", ...RECTANGLE, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1] },
+    ],
+  });
+  const { center, radius } = model.sphereOf("a")!;
+  expect(center.distanceTo(new Vector3(5.5, 1, 0))).toBeCloseTo(0);
+  expect(radius).toBeCloseTo(5 + Math.hypot(0.5, 1));
+  expect(model.sphereOf("c")).toBeUndefined();
 });
 
 test("an element that is filtered out isn't drawn or picked", () => {

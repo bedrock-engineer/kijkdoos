@@ -124,6 +124,12 @@ export class PartsMesh extends THREE.InstancedMesh<
     }
   }
 
+  /** The sphere around a part, in the CRS. */
+  sphereOf(part: number): THREE.Sphere {
+    const { shape, matrix } = this.#parts[part];
+    return shape.sphere.clone().applyMatrix4(matrix).applyMatrix4(this.matrixWorld);
+  }
+
   showPart(part: number, shown: boolean): void {
     const { matrix, first, end, shown: before } = this.#parts[part];
     if (shown === before) {
