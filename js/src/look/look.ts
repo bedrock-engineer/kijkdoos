@@ -6,6 +6,9 @@ import { speckleStaticAoGenerateFrag as aoShader } from "./speckle-ao";
 import { speckleEdgesGeneratorFrag as edgeShader } from "./speckle-edges";
 
 const FRAMES = 16;
+// In metres. Speckle's shaders measure depth in parts of this, so it can't be the camera's, which is
+// 100 km with the horizon in view: two walls 10 m apart would have no line between them.
+const FAR = 2000;
 const FULL_SCREEN =
   "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }";
 
@@ -150,7 +153,7 @@ export class Look {
     const size = this.#size;
     this.#depth = dataMaterial(
       size,
-      "gl_FragColor = packDepthToRGBA((vView.z + near) / (near - far));",
+      "gl_FragColor = packDepthToRGBA(min((vView.z + near) / (near - far), 1.));",
     );
     this.#normal = dataMaterial(
       size,
@@ -330,7 +333,7 @@ export class Look {
       [this.#element, targets.element, 0],
     ] as const) {
       material.uniforms.near.value = camera.near;
-      material.uniforms.far.value = camera.far;
+      material.uniforms.far.value = Math.max(FAR, 2 * camera.near);
       scene.overrideMaterial = material;
       this.#clear(target, background);
       renderer.render(scene, camera);
@@ -339,7 +342,7 @@ export class Look {
     ground.visible = visible;
     for (const { uniforms } of [this.#ao, this.#edges]) {
       uniforms.cameraNear.value = camera.near;
-      uniforms.cameraFar.value = camera.far;
+      uniforms.cameraFar.value = Math.max(FAR, 2 * camera.near);
     }
     this.#fill(targets.edges, this.#edges);
   }
