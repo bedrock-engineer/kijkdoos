@@ -32,9 +32,15 @@ export function toLonLat(crs: Crs, x: number, y: number): [lon: number, lat: num
   return proj4(crs.proj4, "WGS84", [x, y]) as [number, number];
 }
 
+/** Where a point in ECEF is on the map. */
+export function ecefToXY(crs: Crs, ecef: Point): [x: number, y: number] {
+  const [x, y] = proj4("+proj=geocent +datum=WGS84 +units=m +no_defs", crs.proj4, [...ecef]);
+  return [x, y];
+}
+
 /**
  * The matrix from ECEF, where 3D Tiles are, to the CRS around `center`. A matrix is flat and the
- * earth isn't: heights are 0.3 m off at 2 km from the center and 1.3 m at 4 km.
+ * earth isn't: heights are 0.3 m off at 2 km from the center, and 2 m at 5 km.
  *
  * @param geoidHeight What to add to the CRS's heights to get heights above the ellipsoid.
  */

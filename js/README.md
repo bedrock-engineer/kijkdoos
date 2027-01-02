@@ -38,6 +38,8 @@ A glb has no CRS and no ids of its own. Its x, y and z are metres to the east, u
 
 Without a file, `viewer.addModel({ parts })` takes plain arrays as three.js has them: each part has an `id`, `positions`, and optionally `indices`, a `color` and a `matrix`. Parts that share their arrays, such as a hundred equal doors, are kept in memory once.
 
+Dragging turns the camera around the point under the mouse, and with the right button it slides. To drag the ground as on a map instead, call `viewer.setNavigation(new MapNavigation())`. Your own class can be a navigation too; see the type `Navigation`.
+
 [Source, example and more on GitHub](https://github.com/bedrock-engineer/kijkdoos)
 
 ---

@@ -89,10 +89,24 @@ export class Model {
     this.#parts.forEach(({ element }, part) => this.mesh.showPart(part, shown[element]));
   }
 
-  /** The id of the element that the ray hits first, and how far away. */
-  pick(ray: THREE.Raycaster): { id: string; distance: number } | undefined {
+  /** The id of the element that the ray hits first, and where. */
+  pick(ray: THREE.Raycaster): { id: string; point: THREE.Vector3; distance: number } | undefined {
     const [hit] = ray.intersectObject(this.mesh, false);
-    return hit && { id: this.ids[this.#parts[hit.instanceId!].element], distance: hit.distance };
+    return (
+      hit && {
+        id: this.ids[this.#parts[hit.instanceId!].element],
+        point: hit.point,
+        distance: hit.distance,
+      }
+    );
+  }
+
+  /** The sphere around an element, in the CRS. */
+  sphereOf(id: string): THREE.Sphere | undefined {
+    const element = this.ids.indexOf(id);
+    return this.#parts
+      .flatMap((part, i) => (part.element === element ? [this.mesh.sphereOf(i)] : []))
+      .reduce<THREE.Sphere | undefined>((all, sphere) => all?.union(sphere) ?? sphere, undefined);
   }
 
   dispose(): void {

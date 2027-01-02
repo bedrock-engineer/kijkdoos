@@ -11,25 +11,23 @@ import type ImageFormat from "@giro3d/giro3d/formats/ImageFormat.js";
 import TiledImageSource from "@giro3d/giro3d/sources/TiledImageSource.js";
 import XYZ from "ol/source/XYZ.js";
 import * as THREE from "three";
-import { MapControls } from "three/examples/jsm/controls/MapControls.js";
-import { ecefToCrs, toLonLat, type Crs, type Point } from "./crs";
+import { bagPanden, type LonLatBox } from "./bag";
+import { ecefToCrs, ecefToXY, toLonLat, type Crs, type Point } from "./crs";
 import { Look } from "./look/look";
 import { readGlb } from "./glb";
 import { Model, type ModelData } from "./model";
+import { ModelNavigation, type Navigation } from "./navigation";
 import { grow, isInside, isMostlyInside, type Polygon } from "./polygon";
 import type { MapSource, TerrainSource, TilesSource } from "./sources";
 import { Terrarium } from "./terrarium";
-import { bagPanden, tilesInBox, type LonLatBox } from "./tileset";
 
 export interface ViewerOptions {
   /** The coordinate system everything is drawn in. */
   crs: Crs;
-  /** The middle of the area, with the height of the ground there. */
+  /** Where the models are, with the height of the ground there. */
   center: Point;
   /** What to add to the CRS's heights to get heights above the ellipsoid, for 3D Tiles. */
   geoidHeight: number;
-  /** The width and depth of the area in metres. */
-  size?: number;
 }
 
 export type ViewName = "building" | "below" | "area";
@@ -40,6 +38,31 @@ export interface ViewerEvents {
   /** The credit lines of what is on screen, which its sources ask you to show. */
   credits: string[];
 }
+
+/** What is under the mouse. */
+export interface Hit {
+  point: THREE.Vector3;
+  distance: number;
+  /** The id of the element, if it is one of a model. */
+  id?: string;
+  isGround: boolean;
+}
+
+// In pixels: the 3D BAG's tiles load within about 3 km of the camera, on a screen of 1080 pixels high
+const TILES_ERROR = 12;
+
+const SKY = 0xe6eef5;
+
+// In metres from the center: far enough that the haze hides the edge of the map
+const MAP_REACH = 150_000;
+const HAZE = { from: 60_000, to: 100_000 };
+
+// How far the camera can go: in metres, and in times the radius of the models
+const MAX_DISTANCE = 50_000;
+const MAX_DISTANCE_WITHOUT_MAP = 10;
+
+// In metres, for the camera as long as there are no models
+const EMPTY_RADIUS = 60;
 
 // From the middle of the models, in times their radius
 const VIEWS: Record<ViewName, { offset: Point; above: number }> = {
@@ -53,14 +76,14 @@ export class Viewer {
   readonly instance: Instance;
   readonly models: Model[] = [];
 
-  #options: Required<ViewerOptions>;
+  #options: ViewerOptions;
   #extent: Extent;
   #map: GiroMap;
   #mapLayer?: ColorLayer;
   #terrain?: ElevationLayer;
   #tiles = new Map<TilesSource, Tiles3D>();
   #credits = new Map<string, string>();
-  #controls: MapControls;
+  #navigation: Navigation = new ModelNavigation();
   #look: Look;
   #sun = new THREE.DirectionalLight(0xffffff, 1.6);
   #bounds = new THREE.Box3();
@@ -72,29 +95,34 @@ export class Viewer {
   };
 
   static async create(element: HTMLDivElement, options: ViewerOptions): Promise<Viewer> {
-    const viewer = new Viewer(element, { size: 8000, ...options });
+    const viewer = new Viewer(element, options);
     await viewer.#setUp();
     return viewer;
   }
 
-  private constructor(element: HTMLDivElement, options: Required<ViewerOptions>) {
+  private constructor(element: HTMLDivElement, options: ViewerOptions) {
     this.#options = options;
-    const { crs, center, size } = options;
+    const { crs, center } = options;
     // The look's colors are Speckle's, which are mixed without color management
     THREE.ColorManagement.enabled = false;
     const system = CoordinateSystem.register(crs.code, crs.proj4);
-    this.#extent = Extent.fromCenterAndSize(system, { x: center[0], y: center[1] }, size, size);
+    this.#extent = Extent.fromCenterAndSize(
+      system,
+      { x: center[0], y: center[1] },
+      2 * MAP_REACH,
+      2 * MAP_REACH,
+    );
     this.instance = new Instance({
       target: element,
       crs: system,
-      backgroundColor: 0xe6eef5,
+      backgroundColor: SKY,
       renderer: {
         antialias: true,
         preserveDrawingBuffer: true,
         powerPreference: "high-performance",
       },
     });
-    const { renderer, view, domElement } = this.instance;
+    const { renderer, view } = this.instance;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // Only for the models: Giro3D's map skips the tone mapping
@@ -110,14 +138,7 @@ export class Viewer {
       receiveShadow: true,
       lighting: { enabled: true, mode: MapLightingMode.LightBased },
     });
-    this.#controls = new MapControls(this.camera, domElement);
-    this.#controls.enableDamping = true;
-    this.#controls.dampingFactor = 0.2;
-    this.#controls.zoomToCursor = true;
-    this.#controls.minDistance = 2;
-    this.#controls.maxDistance = size / 3;
     view.minNearPlane = 0.5;
-    view.setControls(this.#controls);
     this.camera.fov = 45;
     this.camera.updateProjectionMatrix();
     this.#look = new Look({
@@ -137,6 +158,20 @@ export class Viewer {
   /** Whether everything is loaded and the finished picture is on screen. */
   get settled(): boolean {
     return !this.instance.loading && this.#look.settled;
+  }
+
+  /** The sphere around all models, or around the center as long as there are none. */
+  get sphere(): THREE.Sphere {
+    return this.#bounds.isEmpty()
+      ? new THREE.Sphere(new THREE.Vector3(...this.#options.center), EMPTY_RADIUS)
+      : this.#bounds.getBoundingSphere(new THREE.Sphere());
+  }
+
+  /** How far the camera can go. That is further with a map, tiles or terrain: there is more to see. */
+  get maxDistance(): number {
+    const withoutMap = MAX_DISTANCE_WITHOUT_MAP * this.#frame().radius;
+    const hasMap = this.#mapLayer || this.#terrain || this.#tiles.size > 0;
+    return hasMap ? Math.max(MAX_DISTANCE, withoutMap) : withoutMap;
   }
 
   /** Whether the lines and the soft shading are drawn. */
@@ -212,11 +247,51 @@ export class Viewer {
 
   /** Puts the camera at a position and turns it to a target, both in the viewer's CRS. */
   lookFrom(position: Point, target: Point): void {
-    this.camera.position.set(...position);
-    this.#controls.target.set(...target);
-    this.#controls.update();
+    this.#navigation.lookFrom(position, target);
     this.camera.updateMatrixWorld(true);
     this.instance.notifyChange(this.camera);
+  }
+
+  /** Changes how the mouse and fingers move the camera, which stays where it is. */
+  setNavigation(navigation: Navigation): void {
+    const from = this.camera.position.clone();
+    const ahead = this.camera.getWorldDirection(new THREE.Vector3());
+    const distance = Math.max(1, this.sphere.center.sub(from).dot(ahead));
+    this.#navigation.onRemove(this);
+    this.#navigation = navigation;
+    navigation.onAdd(this);
+    this.lookFrom(from.toArray(), ahead.multiplyScalar(distance).add(from).toArray());
+  }
+
+  /**
+   * What is under the mouse. An element or a building comes before the ground, so that you can
+   * point at what is below it.
+   */
+  pick(mouse: { clientX: number; clientY: number }): Hit | undefined {
+    const ray = this.#ray(mouse);
+    const [tile] = [...this.#tiles.values()]
+      .filter((tiles) => tiles.visible)
+      .flatMap((tiles) => ray.intersectObject(tiles.object3d))
+      .sort((a, b) => a.distance - b.distance);
+    const element = this.#pickElement(ray);
+    if (element && !(tile?.distance < element.distance)) {
+      return { ...element, isGround: false };
+    }
+    if (tile) {
+      return { point: tile.point, distance: tile.distance, isGround: false };
+    }
+    const ground: THREE.Intersection[] = [];
+    if (this.#map.visible) {
+      this.#map.raycast(ray, ground as Parameters<GiroMap["raycast"]>[1]);
+    }
+    const [{ point, distance } = {}] = ground;
+    return point && distance ? { point, distance, isGround: true } : undefined;
+  }
+
+  /** The sphere around an element, or around all models without an id. */
+  sphereOf(id?: string): THREE.Sphere {
+    const spheres = this.models.flatMap((model) => (id && model.sphereOf(id)) || []);
+    return spheres.length ? spheres.reduce((a, b) => a.union(b)) : this.sphere;
   }
 
   async setMap(source: MapSource | undefined): Promise<void> {
@@ -263,24 +338,31 @@ export class Viewer {
    * @param hideWithin Leaves out the buildings that stand mostly in this outline, in the CRS.
    */
   async addTiles(source: TilesSource, hideWithin?: Polygon): Promise<void> {
-    const { crs, center, geoidHeight, size } = this.#options;
-    const [tileset, hidden] = await Promise.all([
-      tilesInBox(source.url, this.#lonLatBox(size / 2)),
-      hideWithin ? this.#footprintsIn(hideWithin) : [],
-    ]);
+    const { crs, center, geoidHeight } = this.#options;
+    const hidden = hideWithin ? await this.#footprintsIn(hideWithin) : [];
     const toCrs = ecefToCrs(crs, center, geoidHeight);
+    const fromCrs = toCrs.clone().invert();
     const material = new THREE.MeshStandardMaterial({
       color: 0xd8d6d1,
       roughness: 0.8,
       side: THREE.DoubleSide,
       flatShading: true,
     });
-    const url = URL.createObjectURL(new Blob([JSON.stringify(tileset)]));
-    const entity = new Tiles3D({ url, errorTarget: 16 });
+    const entity = new Tiles3D({ url: source.url, errorTarget: TILES_ERROR });
     entity.object3d.matrixAutoUpdate = false;
     entity.object3d.matrix.copy(toCrs);
     entity.object3d.updateMatrixWorld(true);
+    // Or it also loads the tiles around those in view
+    entity.tiles.loadSiblings = entity.tiles.loadAncestors = false;
+    // Giro3D draws again after a tile, but not after a part of the tileset's tree
+    entity.tiles.addEventListener("load-tileset", () => this.instance.notifyChange(entity));
     entity.tiles.addEventListener("load-model", ({ scene }) => {
+      scene.updateMatrixWorld(true);
+      // One matrix for all tiles would be flat, and sink those far from the center into the ground
+      const middle = new THREE.Box3().setFromObject(scene).getCenter(new THREE.Vector3());
+      const [x, y] = ecefToXY(crs, middle.toArray());
+      const tileToCrs = ecefToCrs(crs, [x, y, center[2]], geoidHeight);
+      scene.applyMatrix4(tileToCrs.premultiply(fromCrs));
       scene.updateMatrixWorld(true);
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
@@ -308,7 +390,7 @@ export class Viewer {
 
   dispose(): void {
     this.#look.dispose();
-    this.#controls.dispose();
+    this.#navigation.onRemove(this);
     this.models.forEach((model) => model.dispose());
     this.instance.dispose();
   }
@@ -322,6 +404,7 @@ export class Viewer {
     const ambient = new THREE.HemisphereLight(0xffffff, 0x333333, 1.63);
     ambient.position.set(0, 0, 1);
     scene.add(ambient);
+    scene.fog = new THREE.Fog(SKY, HAZE.from, HAZE.to);
     this.#sun.castShadow = true;
     this.#sun.shadow.mapSize.set(4096, 4096);
     this.#sun.shadow.bias = -0.0005;
@@ -341,12 +424,12 @@ export class Viewer {
     });
     instance.addEventListener("after-render", () => this.#look.afterDraw());
     this.#listenForClicks();
+    this.#navigation.onAdd(this);
     this.view("building");
   }
 
   #listenForClicks(): void {
     const { domElement } = this.instance;
-    const ray = new THREE.Raycaster();
     let down = new THREE.Vector2();
     domElement.addEventListener("pointerdown", (event) => {
       down = new THREE.Vector2(event.clientX, event.clientY);
@@ -356,13 +439,7 @@ export class Viewer {
       if (isDrag || event.button !== 0) {
         return;
       }
-      const { left, top, width, height } = domElement.getBoundingClientRect();
-      const x = ((event.clientX - left) / width) * 2 - 1;
-      const y = 1 - ((event.clientY - top) / height) * 2;
-      ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
-      const [hit] = this.models
-        .flatMap((model) => model.pick(ray) ?? [])
-        .sort((a, b) => a.distance - b.distance);
+      const hit = this.#pickElement(this.#ray(event));
       const clicked = hit ? [hit.id] : [];
       const before = event.shiftKey ? this.#selected : [];
       this.select([
@@ -371,6 +448,21 @@ export class Viewer {
       ]);
       this.#emit("select", [...this.#selected]);
     });
+  }
+
+  #ray({ clientX, clientY }: { clientX: number; clientY: number }): THREE.Raycaster {
+    const { left, top, width, height } = this.instance.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    const x = ((clientX - left) / width) * 2 - 1;
+    const y = 1 - ((clientY - top) / height) * 2;
+    ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
+    return ray;
+  }
+
+  #pickElement(ray: THREE.Raycaster): ReturnType<Model["pick"]> {
+    return this.models
+      .flatMap((model) => model.pick(ray) ?? [])
+      .sort((a, b) => a.distance - b.distance)[0];
   }
 
   #emit<E extends keyof ViewerEvents>(event: E, value: ViewerEvents[E]): void {
@@ -393,13 +485,8 @@ export class Viewer {
 
   /** The middle of the models at ground level, and how far they reach from it. */
   #frame(): { middle: THREE.Vector3; radius: number } {
-    const middle = new THREE.Vector3(...this.#options.center);
-    if (this.#bounds.isEmpty()) {
-      return { middle, radius: 60 };
-    }
-    const { x, y } = this.#bounds.getCenter(new THREE.Vector3());
-    middle.setX(x).setY(y);
-    return { middle, radius: Math.max(10, this.#bounds.getSize(new THREE.Vector3()).length() / 2) };
+    const { center, radius } = this.sphere;
+    return { middle: center.setZ(this.#options.center[2]), radius: Math.max(10, radius) };
   }
 
   #aimSun(): void {
